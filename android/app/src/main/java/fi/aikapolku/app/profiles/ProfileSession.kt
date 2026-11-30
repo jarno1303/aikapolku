@@ -48,6 +48,11 @@ internal object ProfileSession {
     fun delete(context: Context, id: String): Boolean {
         if (id == ProfileStore.currentId(context)) stopTimers(context)
         val deleted = ProfileStore.delete(context, id)
+        // Paikan laitteella: poistetun asukkaan puhelimen liitos pois, ettei se enää hae tietoja.
+        if (deleted) runCatching {
+            val links = fi.aikapolku.app.link.LinkStore(context.applicationContext)
+            links.peers().filter { it.resident == id }.forEach { links.removePeer(it.id, it.receiver) }
+        }
         // Poistetun profiilin ilmoitukset eivät saa enää tulla.
         EventReminders.reschedule(context.applicationContext)
         changed()

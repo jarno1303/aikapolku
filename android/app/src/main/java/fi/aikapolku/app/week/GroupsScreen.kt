@@ -97,6 +97,30 @@ internal fun GroupsScreen(canEdit: Boolean) {
     }
 
     val open = groups.firstOrNull { it.id == openId }
+    // Yksikön poisto (30.11.2026): valinnat ja vahvistus omassa ikkunassaan.
+    var deletingUnit by remember { mutableStateOf<Group?>(null) }
+    deletingUnit?.let { unit ->
+        UnitDeleteDialog(
+            unit = unit,
+            groups = groups,
+            profiles = profiles,
+            onDismiss = { deletingUnit = null },
+            onConfirm = { choice ->
+                val result = fi.aikapolku.app.data.UnitDeletion.apply(store.load(), unit, choice)
+                store.replaceAll(result.groups, result.removedGroupIds)
+                if (fi.aikapolku.app.data.UnitScope.get(app) in result.removedGroupIds) fi.aikapolku.app.data.UnitScope.set(app, "")
+                val notDeleted = result.residents.count { !fi.aikapolku.app.profiles.ProfileSession.delete(app, it) }
+                if (notDeleted > 0) {
+                    android.widget.Toast.makeText(app, app.getString(R.string.unit_delete_residents_left, notDeleted), android.widget.Toast.LENGTH_LONG).show()
+                }
+                groups = store.load().sortedBy { it.name.lowercase() }
+                deletingUnit = null
+                openId = null
+                EventReminders.reschedule(app)
+                GroupSession.changed()
+            }
+        )
+    }
     if (open != null) {
         BackOverride { openId = null }
         BackHandler { openId = null }
@@ -107,6 +131,7 @@ internal fun GroupsScreen(canEdit: Boolean) {
             otherGroups = groups.filter { it.id != open.id },
             canEdit = canEdit,
             onChange = ::save,
+            onDeleteUnit = if (open.kind == GroupKind.UNIT) ({ deletingUnit = open }) else null,
             onDelete = {
                 store.delete(open.id)
                 groups = store.load().sortedBy { it.name.lowercase() }
@@ -190,6 +215,7 @@ private fun GroupDetail(
     otherGroups: List<Group>,
     canEdit: Boolean,
     onChange: (Group) -> Unit,
+    onDeleteUnit: (() -> Unit)? = null,
     onDelete: () -> Unit
 ) {
     val context = LocalContext.current
@@ -218,7 +244,8 @@ private fun GroupDetail(
                         contentDescription = stringResource(R.string.groups_actions, group.name),
                         items = listOf(
                             context.getString(R.string.groups_edit) to { editing = true },
-                            context.getString(R.string.groups_delete) to { confirmDelete = true }
+                            if (onDeleteUnit != null) context.getString(R.string.unit_delete) to onDeleteUnit
+                            else context.getString(R.string.groups_delete) to { confirmDelete = true }
                         )
                     )
                 }

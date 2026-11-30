@@ -32,7 +32,9 @@ Kaikki työ on yhdessä ketjussa; uusin haara sisältää kaikki aiemmat (muutos
 
 | Haara | Sisältö | Tila |
 |---|---|---|
-| `claude/aikapolku-kohdejoukko-2026-11-30` | **Uusin.** Yksikkömallihaara + ohjattu aloitus kohdejoukoittain (`docs/KOHDEJOUKKO_SUUNNITELMA.md`) | Täysi tarkistus OK 30.11. (3757324): käännös, 517 yksikkötestiä, lint 0 virhettä. Tarkastaja käynyt läpi. **Puhelintesti kuittaamatta** |
+| `claude/aikapolku-yksikon-poisto-2026-11-30` | **Uusin.** Kohdejoukkohaara + yksikön poisto valinnoin ja vahvistuksin | **Käännös ja puhelintesti PC:llä ajamatta** |
+| `varmuus/ennen-yksikon-poisto-20261130` | Pysyvä varmuuskopio (c0a973a), zip PC:n `varmuuskopiot/` | – |
+| `claude/aikapolku-kohdejoukko-2026-11-30` | Edellinen. Yksikkömallihaara + ohjattu aloitus kohdejoukoittain (`docs/KOHDEJOUKKO_SUUNNITELMA.md`) | Täysi tarkistus OK 30.11. (3757324): käännös, 517 yksikkötestiä, lint 0 virhettä. Tarkastaja käynyt läpi. **Puhelintesti kuittaamatta** |
 | `varmuus/ennen-kohdejoukko-20261130` | **Pysyvä varmuuskopio, ei muuteta** (072c61b = yksikkömallihaaran tila 24.11.). Lisäksi zip PC:n kansiossa `varmuuskopiot/` | – |
 | `claude/aikapolku-yksikkomalli-2026-11-15` | Edellinen. A1–A4, A2, yksikkömalli V1–V4, valinta/odotus/oma tila, yksikön yhteys, palautemuutokset, vaakatila ja tabletit, paikan laite (A5), tietosuoja T1–T6, ohjatun aloituksen laajennus, värikoodaus, kello, widget, materiaalit; 24.11. tietoturvakorjaukset ja dokumenttien ajantasaistus | Täysi tarkistus OK 24.11. (3530241): käännös, kaikki yksikkötestit, lint 0 virhettä. **Puhelintestit kuittaamatta** |
 | `main` | Vain dokumentit 15.11. asti | Yhdistetään vasta puhelintestien jälkeen |
@@ -67,6 +69,19 @@ Valmistelu: asenna uusin APK haarasta `claude/aikapolku-kohdejoukko-2026-11-30`.
 10. Lisää myöhemmin uusi asukas Päärynään Yksiköt-näkymästä: hän saa aamupalan 8.00 (ei kahta aamupalaa).
 11. Palaa ohjatussa aloituksessa vaiheeseen 1 ja poista alayksikkö, jolla on omia kohtia: sen kohdejoukko häviää, muut säilyvät eikä sovellus kaadu.
 12. Vaakatila (puhelin ja tabletti): vaihe 3 ja esikatselu luettavia, painikkeet vähintään sormen kokoisia.
+
+### Yksikön poisto (30.11.) – ohjaajan rooli
+
+Valmistelu: ohjatulla aloituksella yksikkö "Poistotesti", alayksiköt A ja B, asukkaat A1, A2 (A) ja B1 (B), valituista asukkaista joukko "Kerho" (A1, A2), Päivätoiminta A1:lle.
+1. Yksiköt ja ryhmät → Poistotesti → ⋮ → **Poista yksikkö**: ikkunassa Alayksiköt (A, B) ja Yksikön toiminnat ja ryhmät (Kerho, Päivätoiminta) valittuina, Asukkaat ei valittuna; varmuuskopion tila näkyy; yhteenveto "yksiköt 3, toiminnat ja ryhmät 2, asukkaat 0".
+2. Valitse Asukkaat: punainen varoitus ja yhteenvedossa asukkaat 3. Poista valinta.
+3. Poista Alayksiköt-valinta: teksti "Alayksiköt säilyvät…", yhteenvedossa yksiköt 1, asukkaat-lista tyhjenee (vain suorat asukkaat).
+4. Palauta valinnat, **Jatka** → vahvistusikkuna yhteenvedolla; **Takaisin** palaa valintoihin muutoksia tekemättä.
+5. **Jatka → Poista**: Poistotesti, A, B, Kerho ja Päivätoiminta poistuvat listalta; asiakkaat A1, A2, B1 löytyvät edelleen.
+6. Uusi testiyksikkö, sama poisto ja valitse Asukkaat: vahvistuksessa pitää kirjoittaa POISTA ennen kuin Poista toimii; poiston jälkeen asiakkaat ovat poissa.
+7. Alayksikön poisto: poista vain A → Poistotesti ja B säilyvät.
+8. Jos automaattinen varmuuskopio on käytössä: "Ota varmuuskopio nyt" päivittää ajan. Jos ei: ohje asetuksista.
+9. Tavallisen ryhmän (ei yksikkö) poisto toimii kuten ennen (⋮ → Poista ryhmä).
 
 ### Kahden laitteen siirtotesti (A5)
 

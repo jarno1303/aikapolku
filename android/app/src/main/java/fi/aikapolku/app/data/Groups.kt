@@ -315,6 +315,13 @@ internal class GroupStore(context: Context) {
     /** Ohjaajan muokkaus: kohdejoukkojen korvaukset lasketaan uudelleen (jäsenet ja kohdat ajan tasalla). */
     fun upsert(group: Group) = save(UnitOverrides.reconcile(load().filterNot { it.id == group.id } + group))
 
+    /** Yksikön poisto (useita ryhmiä kerralla): ryhmät tallennetaan, poistettujen muutokset ja poissaolot pois. */
+    fun replaceAll(groups: List<Group>, removedIds: Set<String>) {
+        save(groups)
+        saveAbsences(absences() - removedIds)
+        saveChanges(allChanges() - removedIds)
+    }
+
     fun delete(groupId: String) {
         save(UnitOverrides.reconcile(load().filterNot { it.id == groupId }))
         saveAbsences(absences() - groupId)

@@ -539,3 +539,11 @@
 - "Kuka"-valintaan pikavalinnat Kaikki ja Koko <alayksikkö> (toiminnat, perusrutiinit, valitut asukkaat).
 - Tarkastaja: ei käännösvirheitä. Korjattu: valittujen asukkaiden korvaukset lähteellisinä poikkeuksina, jotka lasketaan uudelleen jokaisessa ryhmän muokkauksessa (`UnitOverrides`; ennen jäsenen poisto olisi jättänyt kohdan pysyvästi pois); itse lisätyn yksikön kohdan voi poistaa; kohta ilman päiviä estää etenemisen; nimettömän alayksikön joukko piiloon; `key()` kohdejoukoille. Rajoitukset kirjattu suunnitelmaan.
 - Testit: `UnitSetupTest` +12 (16 yhteensä) ja `UnitsTest` ajettu pilvessä JVM-harnessilla, kaikki OK. Käännös, Robolectric-testit ja lint PC:llä.
+
+## 30.11.2026 – Yksikön poisto
+- Varmuuskopio: haara `varmuus/ennen-yksikon-poisto-20261130` (c0a973a) ja zip PC:lle.
+- Yksikön ⋮-valikossa "Poista yksikkö": vaihe 1 valinnat (alayksiköt kaikilta tasoilta ja yksikön omat toiminnat/ryhmät oletuksena, asukkaat ei), jaetut ryhmät säilyvät aina, viimeisin automaattinen varmuuskopio ja "Ota varmuuskopio nyt"; vaihe 2 yhteenveto ja vahvistus, asukkaiden poisto kirjoitetulla POISTA-vahvistuksella.
+- Alayksiköt säilytettäessä ne siirtyvät poistetun yksikön yläyksikön alle; vain suorat asukkaat koskevat poistoa.
+- Asiakkaan poisto (kaikki reitit) poistaa nyt myös hänen puhelimensa liitoksen paikan laitteelta.
+- Logiikka `UnitDeletion` (puhdas), `GroupStore.replaceAll`; testit `UnitDeletionTest` (6, ajettu pilvessä JVM-harnessilla).
+
