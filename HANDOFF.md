@@ -32,7 +32,7 @@ Kaikki työ on yhdessä ketjussa; uusin haara sisältää kaikki aiemmat (muutos
 
 | Haara | Sisältö | Tila |
 |---|---|---|
-| `claude/aikapolku-kohdejoukko-2026-11-30` | **Uusin.** Yksikkömallihaara + ohjattu aloitus kohdejoukoittain (`docs/KOHDEJOUKKO_SUUNNITELMA.md`) | JVM-logiikkatestit OK pilvessä (UnitSetupTest 16/16, UnitsTest), tarkastaja käynyt läpi. **Käännös, lint ja puhelintesti PC:llä ajamatta** |
+| `claude/aikapolku-kohdejoukko-2026-11-30` | **Uusin.** Yksikkömallihaara + ohjattu aloitus kohdejoukoittain (`docs/KOHDEJOUKKO_SUUNNITELMA.md`) | Täysi tarkistus OK 30.11. (3757324): käännös, 517 yksikkötestiä, lint 0 virhettä. Tarkastaja käynyt läpi. **Puhelintesti kuittaamatta** |
 | `varmuus/ennen-kohdejoukko-20261130` | **Pysyvä varmuuskopio, ei muuteta** (072c61b = yksikkömallihaaran tila 24.11.). Lisäksi zip PC:n kansiossa `varmuuskopiot/` | – |
 | `claude/aikapolku-yksikkomalli-2026-11-15` | Edellinen. A1–A4, A2, yksikkömalli V1–V4, valinta/odotus/oma tila, yksikön yhteys, palautemuutokset, vaakatila ja tabletit, paikan laite (A5), tietosuoja T1–T6, ohjatun aloituksen laajennus, värikoodaus, kello, widget, materiaalit; 24.11. tietoturvakorjaukset ja dokumenttien ajantasaistus | Täysi tarkistus OK 24.11. (3530241): käännös, kaikki yksikkötestit, lint 0 virhettä. **Puhelintestit kuittaamatta** |
 | `main` | Vain dokumentit 15.11. asti | Yhdistetään vasta puhelintestien jälkeen |
