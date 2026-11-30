@@ -257,17 +257,20 @@ internal class ChangeStore(context: Context, profileId: String = ProfileStore.cu
     }
 
     /** Edellisen muutoksen valinnat ovat valmiina seuraavassa (saman asiakkaan ohjaajalle). */
-    val lastReveal: ChangeReveal get() = ChangeReveal.from(prefs.getString(KEY_LAST_REVEAL, null))
+    /** Asukaskierroksen oletus voittaa edellisen muutoksen valinnan (jokaisen muutoksen kohdalla voi vaihtaa). */
+    val lastReveal: ChangeReveal get() =
+        prefs.getString(KEY_DEFAULT_REVEAL, null)?.let { ChangeReveal.from(it) } ?: ChangeReveal.from(prefs.getString(KEY_LAST_REVEAL, null))
 
     /** Asukaskierros: miten muutoksista kerrotaan tälle asukkaalle (uuden muutoksen oletus). */
     fun setDefaultReveal(reveal: ChangeReveal) {
-        prefs.edit().putString(KEY_LAST_REVEAL, reveal.key).commit()
+        prefs.edit().putString(KEY_DEFAULT_REVEAL, reveal.key).commit()
     }
     val lastShowOriginal: Boolean get() = prefs.getBoolean(KEY_LAST_SHOW_ORIGINAL, true)
 
     companion object {
         private const val KEY = "changes"
         private const val KEY_LAST_REVEAL = "last_reveal"
+        private const val KEY_DEFAULT_REVEAL = "default_reveal"
         private const val KEY_LAST_SHOW_ORIGINAL = "last_show_original"
 
         fun encode(changes: List<EventChange>): String {

@@ -952,7 +952,13 @@
     <string name="rights_review_last">Tarkistettu %1$s (%2$s)</string>
     <string name="rights_review_never">Ei vielä tarkistettu</string>
     <string name="rights_review_months">%1$d kk</string>
-    <string name="rights_reviewer">Tarkistaja (nimikirjaimet)</string>
+    <string name="rights_initials">Nimikirjaimesi</string>
+    <string name="rights_initials_needed">Muutos kirjataan lokiin: anna nimikirjaimesi.</string>
+    <string name="rights_log_done">Valmis-kuittaus: %1$s</string>
+    <string name="rights_log_more_on">Saa pyytää lisäaikaa</string>
+    <string name="rights_log_more_off">Ei lisäaikapyyntöä</string>
+    <string name="rights_log_own_on">Oma tila käytössä</string>
+    <string name="rights_log_own_off">Oma tila pois</string>
     <string name="rights_mark_reviewed">Merkitse tarkistetuksi tänään</string>
     <string name="rights_log">Muutokset</string>
     <string name="rights_log_decider">Päättäjä: %1$s</string>

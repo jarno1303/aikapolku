@@ -148,7 +148,7 @@ internal fun AikaPolkuApp() {
     // Asiakkaaksi vaihdettaessa ohjaajan näkymistä palataan aloitukseen.
     val isCaregiver = caregiver.isCaregiver
     LaunchedEffect(isCaregiver) {
-        if (!isCaregiver && (page == AppPage.CAREGIVER || page == AppPage.QUICK_CHANGE || page == AppPage.GROUPS || page == AppPage.WEEK)) page = AppPage.HOME
+        if (!isCaregiver && (page == AppPage.CAREGIVER || page == AppPage.QUICK_CHANGE || page == AppPage.GROUPS || page == AppPage.WEEK || page == AppPage.RESIDENT_ROUND)) page = AppPage.HOME
     }
 
     // Valinnat tallennetaan aina niiden muuttuessa.
@@ -210,7 +210,10 @@ internal fun AikaPolkuApp() {
     // Takaisin ei pysäytä aikaa: ajastin jatkuu taustalla ja siihen palataan
     // "Ajastin käynnissä" -riviltä. Tauko tehdään vain taukopainikkeella.
     val goBack: () -> Unit = {
-        if (!caregiver.isCaregiver && page != AppPage.FLOW_CHANGE) {
+        if (page == AppPage.RESIDENT_ROUND && fi.aikapolku.app.week.ResidentRoundSession.back != null) {
+            // Asukaskierros tallentaa ja palaa sinne, mistä se avattiin.
+            fi.aikapolku.app.week.ResidentRoundSession.back?.invoke()
+        } else if (!caregiver.isCaregiver && page != AppPage.FLOW_CHANGE) {
             // Asiakkaalla takaisin vie aina omaan päivään (NYT-kortti kertoo, mikä on kesken).
             page = AppPage.HOME
         } else if (page == AppPage.TIMER && timer.activeTask.isNotBlank()) {
@@ -253,11 +256,17 @@ internal fun AikaPolkuApp() {
     val backOverride = remember { mutableStateOf<(() -> Unit)?>(null) }
     val topBarAction = remember { mutableStateOf<(@Composable () -> Unit)?>(null) }
     // Asukaskierros avataan mistä tahansa (ohjatun aloituksen jälkeen, asetuksista, etusivulta).
+    // Pyyntö kulutetaan heti (ei jää voimaan profiilin vaihdon tai uudelleenluonnin yli).
     var roundReturn by rememberSaveable { mutableStateOf(AppPage.HOME) }
+    var roundId by rememberSaveable { mutableStateOf<String?>(null) }
+    var roundStart by rememberSaveable { mutableStateOf<Int?>(null) }
     val roundRequest = fi.aikapolku.app.week.ResidentRoundSession.profileId
     LaunchedEffect(roundRequest) {
-        if (roundRequest != null && page != AppPage.RESIDENT_ROUND) {
-            roundReturn = page
+        if (roundRequest != null) {
+            roundStart = fi.aikapolku.app.week.ResidentRoundSession.startAt
+            roundId = roundRequest
+            fi.aikapolku.app.week.ResidentRoundSession.close()
+            if (page != AppPage.RESIDENT_ROUND) roundReturn = page
             page = AppPage.RESIDENT_ROUND
         }
     }
@@ -536,13 +545,17 @@ internal fun AikaPolkuApp() {
                 AppPage.CAREGIVER -> CaregiverSettingsScreen()
 
                 AppPage.RESIDENT_ROUND -> {
-                    val id = fi.aikapolku.app.week.ResidentRoundSession.profileId
+                    val id = roundId
                     if (id == null || !caregiver.isCaregiver) {
-                        LaunchedEffect(Unit) { page = roundReturn }
+                        // Ei ohjaajana: aina aloitukseen (ei ohjaajan sivuille).
+                        LaunchedEffect(Unit) { roundId = null; page = if (caregiver.isCaregiver) roundReturn else AppPage.HOME }
                     } else {
-                        fi.aikapolku.app.week.ResidentRoundScreen(id) {
-                            fi.aikapolku.app.week.ResidentRoundSession.close()
-                            page = roundReturn
+                        androidx.compose.runtime.key(id) {
+                            fi.aikapolku.app.week.ResidentRoundScreen(id, roundStart) {
+                                roundId = null
+                                roundStart = null
+                                page = roundReturn
+                            }
                         }
                     }
                 }

@@ -36,6 +36,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -66,6 +67,7 @@ import fi.aikapolku.app.data.ProfileStore
 import fi.aikapolku.app.data.ResidentInfo
 import fi.aikapolku.app.data.ResidentInfoStore
 import fi.aikapolku.app.data.ResidentRound
+import fi.aikapolku.app.data.SelfSettings
 import fi.aikapolku.app.data.RightsCard
 import fi.aikapolku.app.data.RightsLogEntry
 import fi.aikapolku.app.data.RunPreferences
@@ -78,7 +80,6 @@ import fi.aikapolku.app.data.TimelineMode
 import fi.aikapolku.app.data.UnitSetup
 import fi.aikapolku.app.data.WeekStore
 import fi.aikapolku.app.ui.AppColors
-import fi.aikapolku.app.ui.BackOverride
 import fi.aikapolku.app.ui.PrimaryButton
 import fi.aikapolku.app.ui.SecondaryButton
 import fi.aikapolku.app.ui.SegmentedChoice
@@ -104,6 +105,9 @@ internal object ResidentRoundSession {
         startAt = null
         requested.value = null
     }
+
+    /** Avoimen kierroksen tallentava takaisin (yläpalkin nuoli kutsuu tätä). */
+    var back: (() -> Unit)? = null
 }
 
 /** Ohjatun aloituksen jälkeen: kenen asukaskierros tehdään ensin (muut myöhemmin). */
@@ -131,14 +135,14 @@ internal fun RoundOfferDialog(ids: List<String>, profiles: List<Profile>, onDism
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun ResidentRoundScreen(profileId: String, onClose: () -> Unit) {
+internal fun ResidentRoundScreen(profileId: String, startAt: Int?, onClose: () -> Unit) {
     val context = LocalContext.current
     val app = context.applicationContext
     val store = remember(profileId) { ResidentInfoStore(app, profileId) }
     var info by remember(profileId) { mutableStateOf(store.load()) }
     // Valmis kierros avautuu alusta (muokkaus), kesken jäänyt samasta kysymyksestä.
-    var step by remember(profileId) {
-        mutableIntStateOf(ResidentRoundSession.startAt ?: if (info.roundDone) 0 else info.roundStep.coerceIn(0, ResidentRound.STEPS - 1))
+    var step by rememberSaveable(profileId) {
+        mutableIntStateOf((startAt ?: if (info.roundDone) 0 else info.roundStep).coerceIn(0, ResidentRound.STEPS - 1))
     }
     val name = remember(profileId) { ProfileStore.list(app).firstOrNull { it.id == profileId }?.name.orEmpty() }
 
@@ -146,13 +150,25 @@ internal fun ResidentRoundScreen(profileId: String, onClose: () -> Unit) {
     var ownItems by remember(profileId) { mutableStateOf(listOf<MealSpec>()) }
     val ownCount = remember(profileId, step) { WeekStore(app, profileId).load().events.size }
     // Kysymys 4: ehdotukset ja vahvistus.
-    var chosen by remember(profileId) { mutableStateOf(StressSuggestions.forStressors(info.stressors).map { it.setting }.toSet()) }
+    // Vain todelliset muutokset; äänitetty ennakkovaroitus ei vaihdu hiljaiseksi ilman ohjaajan rastia.
+    fun suggestionsNow(stressors: Set<Stressor>) = StressSuggestions.forStressors(stressors)
+        .filter { it.value != StressSuggestions.current(app, profileId, it.setting) }
+    var chosen by remember(profileId) {
+        mutableStateOf(suggestionsNow(info.stressors).filterNot { it.setting == SuggestedSetting.SOON_AUDIO && StressSuggestions.current(app, profileId, it.setting) == RunPreferences.AUDIO_RECORDED }.map { it.setting }.toSet())
+    }
+    // Vapaa teksti muistissa; tallennetaan kysymystä vaihdettaessa.
+    var note by remember(profileId) { mutableStateOf(info.stressNote) }
     var applied by remember(profileId) { mutableStateOf(false) }
     // Kysymys 5: muutoksista kertominen.
     var reveal by remember(profileId) { mutableStateOf(ChangeStore(app, profileId).lastReveal) }
     // Kysymys 6: oikeudet (tallennetaan lokin kanssa).
     var rights by remember(profileId) { mutableStateOf(info.rights) }
-    var reviewer by remember(profileId) { mutableStateOf(info.rights.reviewedBy) }
+    var self by remember(profileId) { mutableStateOf(SelfSettings.load(app, profileId)) }
+    val selfSaved = remember(profileId) { mutableStateOf(SelfSettings.load(app, profileId)) }
+    // Muutoksen tekijän nimikirjaimet: aina tyhjänä (ei edellisen tarkistajan nimiä).
+    var initials by remember(profileId) { mutableStateOf("") }
+    val rightsChanged = rights != info.rights || self != selfSaved.value
+    val rightsBlocked = (rights.decider == Decider.REPRESENTATIVE && !rights.representativeChecked) || (rightsChanged && initials.isBlank())
 
     fun persist(next: ResidentInfo) {
         info = next
@@ -168,9 +184,14 @@ internal fun ResidentRoundScreen(profileId: String, onClose: () -> Unit) {
                 ownItems = emptyList()
                 EventReminders.reschedule(app)
             }
+            3 -> if (note != info.stressNote) persist(info.copy(stressNote = ResidentRound.note(note)))
             4 -> ChangeStore(app, profileId).setDefaultReveal(reveal)
-            5 -> {
-                persist(info.copy(rights = saveRights(context, info.rights, rights, reviewer)))
+            // Kesken (edustajan määräys tarkistamatta tai nimikirjaimet puuttuvat): ei tallenneta.
+            5 -> if (rightsChanged && !rightsBlocked) {
+                val saved = saveRights(context, profileId, info.rights, rights, selfSaved.value, self, initials)
+                persist(info.copy(rights = saved))
+                selfSaved.value = self
+                rights = saved
             }
         }
     }
@@ -191,7 +212,11 @@ internal fun ResidentRoundScreen(profileId: String, onClose: () -> Unit) {
         onClose()
     }
     // Yläpalkin ja laitteen takaisin: tallennetaan ja jatketaan myöhemmin.
-    BackOverride(::later)
+    val laterNow = androidx.compose.runtime.rememberUpdatedState(::later)
+    DisposableEffect(profileId) {
+        ResidentRoundSession.back = { laterNow.value() }
+        onDispose { ResidentRoundSession.back = null }
+    }
     BackHandler(onBack = ::later)
 
     Text(stringResource(R.string.round_progress, step + 1, ResidentRound.STEPS, name), fontSize = 14.sp, color = AppColors.Muted)
@@ -213,7 +238,7 @@ internal fun ResidentRoundScreen(profileId: String, onClose: () -> Unit) {
                     showNotify = true
                 )
             }
-            AddItemButton { item -> ownItems = ownItems + item.copy(days = setOf(1), weekend = null) }
+            AddItemButton(profileId) { item -> ownItems = ownItems + item.copy(days = setOf(1), weekend = null) }
         }
 
         // 2. Kuvat ja äänet.
@@ -241,7 +266,7 @@ internal fun ResidentRoundScreen(profileId: String, onClose: () -> Unit) {
                 }
             }
             if (info.favorites.size < ResidentInfo.FAVORITES_MAX) {
-                AddItemButton { item ->
+                AddItemButton(profileId) { item ->
                     if (info.favorites.none { it.photo == item.cardPhoto && it.name == item.name }) {
                         persist(info.copy(favorites = info.favorites + Favorite(item.name, item.cardPhoto)))
                     }
@@ -260,7 +285,7 @@ internal fun ResidentRoundScreen(profileId: String, onClose: () -> Unit) {
                         onClick = {
                             val next = if (sel) info.stressors - s else info.stressors + s
                             persist(info.copy(stressors = next))
-                            chosen = StressSuggestions.forStressors(next).map { it.setting }.toSet()
+                            chosen = suggestionsNow(next).map { it.setting }.toSet()
                             applied = false
                         },
                         label = { Text(stressorLabel(s)) }
@@ -268,16 +293,16 @@ internal fun ResidentRoundScreen(profileId: String, onClose: () -> Unit) {
                 }
             }
             OutlinedTextField(
-                value = info.stressNote,
-                onValueChange = { persist(info.copy(stressNote = it.take(ResidentInfo.NOTE_MAX))) },
+                value = note,
+                onValueChange = { note = it.take(ResidentInfo.NOTE_MAX) },
                 label = { Text(stringResource(R.string.round_stress_other)) },
                 placeholder = { Text(stringResource(R.string.round_stress_other_hint)) },
-                supportingText = { Text(stringResource(R.string.round_stress_other_rule, info.stressNote.length, ResidentInfo.NOTE_MAX)) },
+                supportingText = { Text(stringResource(R.string.round_stress_other_rule, note.length, ResidentInfo.NOTE_MAX)) },
                 modifier = Modifier.fillMaxWidth()
             )
-            val suggestions = StressSuggestions.forStressors(info.stressors)
-            if (suggestions.isNotEmpty()) {
-                SuggestionList(profileId, suggestions, chosen, onToggle = { s -> chosen = if (s in chosen) chosen - s else chosen + s; applied = false })
+            val suggestions = remember(info.stressors, applied) { suggestionsNow(info.stressors) }
+            if (suggestions.isNotEmpty() || applied) {
+                SuggestionList(profileId, suggestions, chosen, applied, onToggle = { s -> chosen = if (s in chosen) chosen - s else chosen + s; applied = false })
                 val picked = suggestions.filter { it.setting in chosen }
                 PrimaryButton(
                     stringResource(R.string.round_apply, picked.size),
@@ -310,7 +335,7 @@ internal fun ResidentRoundScreen(profileId: String, onClose: () -> Unit) {
         }
 
         // 6. Kuka päättää ja mitä asukas saa tehdä itse (B6).
-        5 -> RightsEditor(profileId, rights, reviewer, onRights = { rights = it }, onReviewer = { reviewer = it.take(10) })
+        5 -> RightsEditor(rights, self, initials, rightsChanged, onRights = { rights = it }, onSelf = { self = it }, onInitials = { initials = it.take(10) })
 
         // 7. Yhteenveto.
         else -> {
@@ -333,7 +358,7 @@ internal fun ResidentRoundScreen(profileId: String, onClose: () -> Unit) {
             stringResource(if (step == ResidentRound.STEPS - 1) R.string.round_done else R.string.wizard_next),
             { go(step + 1) },
             modifier = Modifier.weight(1f),
-            enabled = !(step == 5 && rights.decider == Decider.REPRESENTATIVE && !rights.representativeChecked)
+            enabled = !(step == 5 && rightsBlocked)
         )
     }
     TextButton(onClick = ::later, modifier = Modifier.fillMaxWidth()) {
@@ -351,13 +376,13 @@ private fun SummaryLine(title: String, value: String) {
 
 /** Ehdotetut asetukset valintaruutuina: mikä muuttuu ja mikä on nyt. */
 @Composable
-private fun SuggestionList(profileId: String, suggestions: List<Suggestion>, chosen: Set<SuggestedSetting>, onToggle: (SuggestedSetting) -> Unit) {
+private fun SuggestionList(profileId: String, suggestions: List<Suggestion>, chosen: Set<SuggestedSetting>, applied: Boolean, onToggle: (SuggestedSetting) -> Unit) {
     val app = LocalContext.current.applicationContext
     Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(stringResource(R.string.round_suggestions_title), fontWeight = FontWeight.Bold, fontSize = 17.sp)
             suggestions.forEach { s ->
-                val now = remember(s) { StressSuggestions.current(app, profileId, s.setting) }
+                val now = remember(s, applied) { StressSuggestions.current(app, profileId, s.setting) }
                 Row(
                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
                         .toggleable(value = s.setting in chosen, role = Role.Checkbox, onValueChange = { onToggle(s.setting) }),
@@ -443,27 +468,28 @@ private fun SoonRecording(profileId: String) {
 
 /**
  * Oikeudet ja päätökset (B6): kuka päättää, mitä asukas saa tehdä itse (nykyiset asetukset
- * koottuna), mikä säilyy aina asukkaalla ja tarkistus. Asetukset tallentuvat heti; kortti ja
- * loki tallentuvat kutsujan [saveRights]-kutsussa.
+ * koottuna, puskurissa), mikä säilyy aina asukkaalla ja tarkistus. Tallennus ja loki:
+ * [saveRights]. Muutos vaatii tekijän nimikirjaimet.
  */
 @Composable
 internal fun RightsEditor(
-    profileId: String,
     rights: RightsCard,
-    reviewer: String,
+    self: SelfSettings,
+    initials: String,
+    changed: Boolean,
     onRights: (RightsCard) -> Unit,
-    onReviewer: (String) -> Unit
+    onSelf: (SelfSettings) -> Unit,
+    onInitials: (String) -> Unit
 ) {
-    val app = LocalContext.current.applicationContext
-    val run = remember(profileId) { ProfileScope.prefs(app, ProfileScope.RUN_PREFS, profileId) }
-    val timer = remember(profileId) { ProfileScope.prefs(app, ProfileScope.TIMER_PREFS, profileId) }
-
     Text(stringResource(R.string.rights_info), fontSize = 14.sp, color = AppColors.Muted)
     Text(stringResource(R.string.rights_decider), fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
     Decider.entries.forEach { d ->
         Row(
             modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
-                .selectable(selected = rights.decider == d, role = Role.RadioButton) { onRights(rights.copy(decider = d)) },
+                .selectable(selected = rights.decider == d, role = Role.RadioButton) {
+                    // Edustajan tarkistus koskee vain edustajaa: muu valinta nollaa sen.
+                    onRights(rights.copy(decider = d, representativeChecked = d == Decider.REPRESENTATIVE && rights.representativeChecked))
+                },
             verticalAlignment = Alignment.CenterVertically
         ) {
             RadioButton(selected = rights.decider == d, onClick = null)
@@ -485,24 +511,17 @@ internal fun RightsEditor(
     }
 
     Text(stringResource(R.string.rights_self), fontWeight = FontWeight.SemiBold, fontSize = 16.sp, modifier = Modifier.padding(top = 6.dp))
-    var done by remember(profileId) { mutableStateOf(run.getString("done_mode", RunPreferences.DONE_CONFIRM) ?: RunPreferences.DONE_CONFIRM) }
     Text(stringResource(R.string.rights_done), fontSize = 15.sp)
     val doneModes = listOf(RunPreferences.DONE_ALWAYS, RunPreferences.DONE_CONFIRM, RunPreferences.DONE_AFTER_TIME)
     SegmentedChoice(
         options = listOf(stringResource(R.string.rights_done_always), stringResource(R.string.rights_done_confirm), stringResource(R.string.rights_done_after)),
-        selected = doneModes.indexOf(done).coerceAtLeast(0),
-        onSelect = { done = doneModes[it]; run.edit().putString("done_mode", done).apply() }
+        selected = doneModes.indexOf(self.doneMode).coerceAtLeast(0),
+        onSelect = { onSelf(self.copy(doneMode = doneModes[it])) }
     )
-    var more by remember(profileId) { mutableStateOf(timer.getInt(MoreTime.MINUTES_KEY, MoreTime.MINUTES_DEFAULT) > 0) }
-    SwitchRow(stringResource(R.string.rights_more), more) {
-        more = it
-        timer.edit().putInt(MoreTime.MINUTES_KEY, if (it) MoreTime.MINUTES_DEFAULT else 0).apply()
+    SwitchRow(stringResource(R.string.rights_more), self.moreAllowed) { on ->
+        onSelf(self.copy(moreMinutes = if (on) MoreTime.MINUTES_DEFAULT else 0))
     }
-    var own by remember(profileId) { mutableStateOf(run.getBoolean(OwnState.KEY_ENABLED, false)) }
-    SwitchRow(stringResource(R.string.rights_own_state), own) {
-        own = it
-        run.edit().putBoolean(OwnState.KEY_ENABLED, it).apply()
-    }
+    SwitchRow(stringResource(R.string.rights_own_state), self.ownState) { onSelf(self.copy(ownState = it)) }
 
     Text(stringResource(R.string.rights_always), fontWeight = FontWeight.SemiBold, fontSize = 16.sp, modifier = Modifier.padding(top = 6.dp))
     Text(stringResource(R.string.rights_always_list), fontSize = 14.sp)
@@ -519,15 +538,16 @@ internal fun RightsEditor(
         onSelect = { onRights(rights.copy(reviewMonths = ResidentRound.REVIEW_CHOICES[it])) }
     )
     OutlinedTextField(
-        value = reviewer, onValueChange = onReviewer, singleLine = true,
-        label = { Text(stringResource(R.string.rights_reviewer)) },
+        value = initials, onValueChange = onInitials, singleLine = true,
+        label = { Text(stringResource(R.string.rights_initials)) },
+        supportingText = { if (changed && initials.isBlank()) Text(stringResource(R.string.rights_initials_needed), color = AppColors.Change) },
         modifier = Modifier.fillMaxWidth()
     )
     SecondaryButton(
         stringResource(R.string.rights_mark_reviewed),
-        { onRights(rights.copy(lastReview = LocalDate.now(), reviewedBy = reviewer.trim().take(10))) },
+        { onRights(rights.copy(lastReview = LocalDate.now(), reviewedBy = initials.trim().take(10))) },
         modifier = Modifier.fillMaxWidth(),
-        enabled = reviewer.isNotBlank()
+        enabled = initials.isNotBlank()
     )
 }
 
@@ -542,34 +562,56 @@ private fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Un
     }
 }
 
-/** Tallentaa kortin ja kirjaa muutokset lokiin (kuka = nimikirjaimet, milloin). */
-internal fun saveRights(context: android.content.Context, old: RightsCard, new: RightsCard, by: String): RightsCard {
-    fun describe(c: RightsCard): List<String> = listOfNotNull(
+/** Tallentaa kortin ja asukkaan omat asetukset ja kirjaa muutokset lokiin (kuka = nimikirjaimet, milloin). */
+internal fun saveRights(
+    context: android.content.Context,
+    profileId: String,
+    old: RightsCard,
+    new: RightsCard,
+    oldSelf: SelfSettings,
+    newSelf: SelfSettings,
+    by: String
+): RightsCard {
+    fun describe(c: RightsCard, s: SelfSettings): List<String> = listOfNotNull(
         context.getString(R.string.rights_log_decider, context.getString(deciderRes(c.decider))),
         if (c.decider == Decider.REPRESENTATIVE && c.representativeChecked) context.getString(R.string.rights_rep_checked) else null,
         context.getString(R.string.rights_log_interval, c.reviewMonths),
-        c.lastReview?.let { context.getString(R.string.rights_log_reviewed, "${it.dayOfMonth}.${it.monthValue}.${it.year}") }
+        c.lastReview?.let { context.getString(R.string.rights_log_reviewed, "${it.dayOfMonth}.${it.monthValue}.${it.year}") },
+        context.getString(R.string.rights_log_done, context.getString(doneRes(s.doneMode))),
+        context.getString(if (s.moreAllowed) R.string.rights_log_more_on else R.string.rights_log_more_off),
+        context.getString(if (s.ownState) R.string.rights_log_own_on else R.string.rights_log_own_off)
     )
-    val changes = ResidentRound.diff(old, new, ::describe)
+    if (newSelf != oldSelf) SelfSettings.save(context.applicationContext, profileId, newSelf)
+    val before = describe(old, oldSelf)
+    val changes = describe(new, newSelf).filter { it !in before }
     if (changes.isEmpty()) return new.copy(log = old.log)
     return ResidentRound.withLog(new.copy(log = old.log), RightsLogEntry(ResidentInfoStore.now(), by.trim().take(10), changes.joinToString("; ")))
 }
 
-/** Oikeudet ja päätökset -kortti erillisenä ikkunana (asukkaan asetuksista), loki mukana. */
+private fun doneRes(mode: String): Int = when (mode) {
+    RunPreferences.DONE_ALWAYS -> R.string.rights_done_always
+    RunPreferences.DONE_AFTER_TIME -> R.string.rights_done_after
+    else -> R.string.rights_done_confirm
+}
+
+/** Oikeudet ja päätökset -kortti erillisenä ikkunana (asukkaan asetuksista), loki mukana. Peruuta ei muuta mitään. */
 @Composable
 internal fun RightsCardDialog(profileId: String, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val app = context.applicationContext
     val store = remember(profileId) { ResidentInfoStore(app, profileId) }
     val info = remember(profileId) { store.load() }
+    val savedSelf = remember(profileId) { SelfSettings.load(app, profileId) }
     var rights by remember(profileId) { mutableStateOf(info.rights) }
-    var reviewer by remember(profileId) { mutableStateOf(info.rights.reviewedBy) }
+    var self by remember(profileId) { mutableStateOf(savedSelf) }
+    var initials by remember(profileId) { mutableStateOf("") }
+    val changed = rights != info.rights || self != savedSelf
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.rights_title)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                RightsEditor(profileId, rights, reviewer, onRights = { rights = it }, onReviewer = { reviewer = it.take(10) })
+                RightsEditor(rights, self, initials, changed, onRights = { rights = it }, onSelf = { self = it }, onInitials = { initials = it.take(10) })
                 if (info.rights.log.isNotEmpty()) {
                     Text(stringResource(R.string.rights_log), fontWeight = FontWeight.SemiBold, fontSize = 16.sp, modifier = Modifier.padding(top = 6.dp))
                     info.rights.log.take(10).forEach { e ->
@@ -580,9 +622,9 @@ internal fun RightsCardDialog(profileId: String, onDismiss: () -> Unit) {
         },
         confirmButton = {
             TextButton(
-                enabled = !(rights.decider == Decider.REPRESENTATIVE && !rights.representativeChecked),
+                enabled = changed && initials.isNotBlank() && !(rights.decider == Decider.REPRESENTATIVE && !rights.representativeChecked),
                 onClick = {
-                    store.save(store.load().copy(rights = saveRights(context, info.rights, rights.copy(reviewedBy = rights.reviewedBy), reviewer)))
+                    store.save(store.load().copy(rights = saveRights(context, profileId, info.rights, rights, savedSelf, self, initials)))
                     onDismiss()
                 }
             ) { Text(stringResource(R.string.save)) }

@@ -61,10 +61,14 @@ internal fun QuickCardDialog(
     onCard: (time: String, name: String, photo: String) -> Unit,
     onProgram: (time: String) -> Unit,
     onDismiss: () -> Unit,
-    showTime: Boolean = true
+    showTime: Boolean = true,
+    /** Kenen omat kortit näytetään (asukaskierros: kierroksen asukas, ei valittu asiakas). */
+    profileId: String? = null
 ) {
     val context = LocalContext.current
-    val own = remember { CardStore(context.applicationContext).loadCards() }
+    val own = remember(profileId) {
+        (if (profileId != null) CardStore(context.applicationContext, profileId) else CardStore(context.applicationContext)).loadCards()
+    }
     val builtin = remember { CardArt.templates.map { it.id to context.getString(it.nameRes) } }
     var minutes by remember { mutableIntStateOf(WeekSchedule.minutesOf(initialTime)) }
     val time = WeekSchedule.formatTime(minutes / 60, minutes % 60)

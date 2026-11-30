@@ -122,37 +122,40 @@ internal fun CardLibraryDialog(
                         modifier = Modifier.fillMaxWidth()
                     )
 
-                    // Asukkaan mieluisat asiat (asukaskierros) ensimmäisinä.
+                    // Rivin napautus valitsee kortin; harvinaiset toiminnot ⋮-valikossa.
+                    val menuLabel = stringResource(R.string.muut_toiminnot)
+                    val editLabel = stringResource(R.string.edit)
+                    val copyLabel = stringResource(R.string.kopioi)
+                    val deleteLabel = stringResource(R.string.delete)
+                    // Asukkaan mieluisat asiat (asukaskierros) ensimmäisinä, samassa vierityksessä korttien kanssa.
                     val favorites = remember { fi.aikapolku.app.data.ResidentInfoStore(context.applicationContext).load().favorites }
-                    if (favorites.isNotEmpty()) {
-                        Text(stringResource(R.string.favorites_title), fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
-                        favorites.forEach { f ->
-                            androidx.compose.material3.OutlinedButton(
-                                onClick = { onSelect(CardItem("", f.name, "", f.photo)) },
-                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                            ) {
-                                fi.aikapolku.app.cards.CardPhoto(f.name, f.photo, Modifier.size(32.dp), showCategory = false)
-                                Text(f.name, modifier = Modifier.padding(start = 8.dp).weight(1f))
+                    Column(
+                        modifier = Modifier
+                            .weight(1f, fill = false)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        if (favorites.isNotEmpty()) {
+                            Text(stringResource(R.string.favorites_title), fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                            favorites.forEach { f ->
+                                // Saman niminen oma kortti (ääni, kuvaus) mukaan, jos sellainen on.
+                                val own = cards.firstOrNull { it.name == f.name && it.photoPath == f.photo }
+                                ChoiceRow(
+                                    title = f.name,
+                                    onClick = { onSelect(own ?: CardItem("", f.name, "", f.photo)) },
+                                    leading = {
+                                        CardPhoto(name = f.name, imagePath = f.photo, modifier = Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)), showCategory = false)
+                                    }
+                                )
                             }
                         }
-                    }
-                    if (cards.isEmpty()) {
-                        Text(
-                            stringResource(R.string.ei_viela_tallennettuja_kortteja_luo),
-                            color = AppColors.Muted
-                        )
-                    } else {
-                        // Rivin napautus valitsee kortin; harvinaiset toiminnot ⋮-valikossa.
-                        val menuLabel = stringResource(R.string.muut_toiminnot)
-                        val editLabel = stringResource(R.string.edit)
-                        val copyLabel = stringResource(R.string.kopioi)
-                        val deleteLabel = stringResource(R.string.delete)
-                        Column(
-                            modifier = Modifier
-                                .weight(1f, fill = false)
-                                .verticalScroll(rememberScrollState()),
-                            verticalArrangement = Arrangement.spacedBy(2.dp)
-                        ) {
+                        if (cards.isEmpty()) {
+                            Text(
+                                stringResource(R.string.ei_viela_tallennettuja_kortteja_luo),
+                                color = AppColors.Muted
+                            )
+                        }
+                        run {
                             cards.forEach { card ->
                                 ChoiceRow(
                                     title = card.name,

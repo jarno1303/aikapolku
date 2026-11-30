@@ -628,7 +628,7 @@ internal fun ItemEditor(item: MealSpec, onChange: (MealSpec) -> Unit, onRemove: 
 
 /** "Lisää kohta": kortti valitaan kirjastosta (omat ja valmiit), ajat ja päivät sen jälkeen. */
 @Composable
-internal fun AddItemButton(onAdd: (MealSpec) -> Unit) {
+internal fun AddItemButton(profileId: String? = null, onAdd: (MealSpec) -> Unit) {
     var open by remember { mutableStateOf(false) }
     SecondaryButton("+ " + stringResource(R.string.wizard_add_item), { open = true }, modifier = Modifier.fillMaxWidth())
     if (open) {
@@ -641,7 +641,8 @@ internal fun AddItemButton(onAdd: (MealSpec) -> Unit) {
             },
             onProgram = { open = false },
             onDismiss = { open = false },
-            showTime = false
+            showTime = false,
+            profileId = profileId
         )
     }
 }

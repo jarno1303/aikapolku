@@ -199,6 +199,33 @@ internal object StressSuggestions {
     }
 }
 
+/**
+ * Mitä asukas saa tehdä itse (B6): nykyiset asetukset koottuna. Muokataan puskurissa ja
+ * tallennetaan kortin kanssa, jotta muutos kirjautuu lokiin ja Peruuta perii sen.
+ */
+internal data class SelfSettings(val doneMode: String, val moreMinutes: Int, val ownState: Boolean) {
+    val moreAllowed: Boolean get() = moreMinutes > 0
+
+    companion object {
+        fun load(context: Context, profileId: String): SelfSettings {
+            val run = ProfileScope.prefs(context, ProfileScope.RUN_PREFS, profileId)
+            val timer = ProfileScope.prefs(context, ProfileScope.TIMER_PREFS, profileId)
+            return SelfSettings(
+                run.getString("done_mode", RunPreferences.DONE_CONFIRM) ?: RunPreferences.DONE_CONFIRM,
+                timer.getInt(MoreTime.MINUTES_KEY, MoreTime.MINUTES_DEFAULT),
+                run.getBoolean(OwnState.KEY_ENABLED, false)
+            )
+        }
+
+        fun save(context: Context, profileId: String, s: SelfSettings) {
+            ProfileScope.prefs(context, ProfileScope.RUN_PREFS, profileId).edit()
+                .putString("done_mode", s.doneMode).putBoolean(OwnState.KEY_ENABLED, s.ownState).commit()
+            ProfileScope.prefs(context, ProfileScope.TIMER_PREFS, profileId).edit()
+                .putInt(MoreTime.MINUTES_KEY, s.moreMinutes).commit()
+        }
+    }
+}
+
 /** Asukkaan tiedot profiilikohtaisesti. */
 internal class ResidentInfoStore(context: Context, private val profileId: String = ProfileStore.currentId(context)) {
     private val prefs = ProfileScope.prefs(context, ProfileScope.RESIDENT, profileId)
