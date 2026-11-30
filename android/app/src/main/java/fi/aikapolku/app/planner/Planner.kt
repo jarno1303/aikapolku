@@ -1,0 +1,277 @@
+package fi.aikapolku.app.planner
+
+import fi.aikapolku.app.data.ClientDay
+import fi.aikapolku.app.data.EventKind
+import fi.aikapolku.app.data.ExceptionKind
+import fi.aikapolku.app.data.Group
+import fi.aikapolku.app.data.GroupKind
+import fi.aikapolku.app.data.GroupSchedule
+import fi.aikapolku.app.data.Leave
+import fi.aikapolku.app.data.MemberException
+import fi.aikapolku.app.data.UnitOverrides
+import fi.aikapolku.app.data.Units
+import fi.aikapolku.app.data.WeekEvent
+import fi.aikapolku.app.data.WeekPlan
+import fi.aikapolku.app.data.WeekSchedule
+import java.time.DayOfWeek
+import java.time.LocalDate
+import java.time.temporal.TemporalAdjusters
+
+/*
+ * Suunnittelutila (30.11.2026, docs/SUUNNITTELUTILA.md): usean asukkaan viikko yhdellä kertaa.
+ * Puhdasta logiikkaa ilman Androidia (ei Contextia eikä näkymiä), jotta tabletin näkymä ja
+ * myöhempi tietokone- tai selainversio käyttävät samaa päättelyä ja yksikkötestit kattavat sen.
+ *
+ * Asukkaan päivä lasketaan aina samalla [ClientDay]-päättelyllä kuin asukkaan omassa
+ * näkymässä: korvaukset, poikkeukset, toimintojen aikana piilossa olevat yksikön kohdat ja
+ * lomat ovat mukana. Suunnittelutila vain yhdistää useamman asukkaan päivät ja kertoo, mistä
+ * kukin kohta tulee ja kenellä se on.
+ */
+
+/** Mistä kohta tulee. Näkymä värittää lähteen mukaan. */
+internal enum class SourceKind {
+    /** Ylin yksikkö (esim. Villa Metsämaja). */
+    UNIT,
+    /** Alayksikkö (esim. Omena). */
+    SUB_UNIT,
+    /** Nimetty joukko tai ryhmä (esim. Saunavuoro). */
+    GROUP,
+    /** Päivän toiminta (esim. Päivätoiminta Tammi). */
+    ACTIVITY,
+    /** Asukkaan oma kohta. */
+    OWN,
+    /** Loma tai poissaolo. */
+    LEAVE
+}
+
+internal data class ItemSource(val kind: SourceKind, val groupId: String = "", val name: String = "")
+
+/**
+ * Yksi kohta valittujen asukkaiden viikossa. Ryhmän kohta on yksi kohta, vaikka se olisi
+ * monella asukkaalla ([residents]); asukkaan oma kohta on aina yhden asukkaan.
+ */
+internal data class PlanItem(
+    /** Tunniste: sama kaikille asukkaille, joilla kohta on (asukkaan päivän tunnus, omissa asukas edessä). */
+    val key: String,
+    val day: Int,
+    val start: String,
+    /** Kestävän kohdan loppu (toiminta, päivätoiminta); tyhjä = kellonaikaan sidottu kortti. */
+    val end: String,
+    val name: String,
+    val cardPhoto: String,
+    val kind: EventKind,
+    val source: ItemSource,
+    /** Valituista asukkaista ne, joilla kohta on tänä päivänä. */
+    val residents: List<String>,
+    /** Valittujen asukkaiden määrä (kattavuus "2/3"). */
+    val selected: Int,
+    /** Asukkailla eri ajat (esim. toiminnan omat ajat): [start] on ensimmäisen. */
+    val timesDiffer: Boolean = false
+) {
+    val coverage: String get() = "${residents.size}/$selected"
+    val allSelected: Boolean get() = residents.size == selected
+}
+
+/** Saman asukkaan kaksi kohtaa päällekkäin samana päivänä. */
+internal data class PlanConflict(val residentId: String, val day: Int, val first: String, val second: String) {
+    /** Sama pari riippumatta järjestyksestä. */
+    fun sameAs(other: PlanConflict): Boolean =
+        residentId == other.residentId && day == other.day && setOf(first, second) == setOf(other.first, other.second)
+}
+
+/** Valittujen asukkaiden viikko: päivät 1–7 kellonajan mukaan ja päällekkäisyydet. */
+internal data class PlanWeek(
+    val monday: LocalDate,
+    val residents: List<String>,
+    val days: Map<Int, List<PlanItem>>,
+    val conflicts: List<PlanConflict>
+) {
+    fun item(day: Int, key: String): PlanItem? = days[day].orEmpty().firstOrNull { it.key == key }
+    fun conflictsOf(day: Int, key: String): List<PlanConflict> =
+        conflicts.filter { it.day == day && (it.first == key || it.second == key) }
+}
+
+/** Muutoksen vaikutus ennen tallennusta: kenelle viikko muuttuu ja mitä päällekkäisyyksille käy. */
+internal data class PlanImpact(
+    /** Asukkaat, joiden viikko muuttuu. */
+    val affected: List<String>,
+    /** Valituista ne, joihin muutos ei vaikuta. */
+    val unaffected: List<String>,
+    val conflictsAdded: List<PlanConflict>,
+    val conflictsRemoved: List<PlanConflict>
+)
+
+/** Kohta, joka lisätään usealle asukkaalle (kortti, ajat ja päivät). */
+internal data class NewItem(
+    val name: String,
+    val cardPhoto: String,
+    val time: String,
+    val days: Set<Int>,
+    val notify: Boolean = false,
+    val notifyBefore: Int = 0
+)
+
+internal object Planner {
+
+    /** Viikon maanantai päivämäärälle. */
+    fun mondayOf(date: LocalDate): LocalDate = date.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+
+    /** Kohdan lähde asukkaan päivän tunnuksesta. */
+    fun sourceOf(eventId: String, all: List<Group>): ItemSource {
+        if (eventId.startsWith(Leave.PREFIX)) return ItemSource(SourceKind.LEAVE)
+        val (groupId, _) = GroupSchedule.parse(eventId) ?: return ItemSource(SourceKind.OWN)
+        val g = all.firstOrNull { it.id == groupId } ?: return ItemSource(SourceKind.GROUP, groupId)
+        val kind = when (g.kind) {
+            GroupKind.UNIT -> if (g.parentId.isBlank()) SourceKind.UNIT else SourceKind.SUB_UNIT
+            GroupKind.ACTIVITY -> SourceKind.ACTIVITY
+            GroupKind.GROUP -> SourceKind.GROUP
+        }
+        return ItemSource(kind, g.id, g.name)
+    }
+
+    /**
+     * Valittujen asukkaiden viikko. [days] = asukkaan päivän laskija (oletus: [ClientDay] ilman
+     * poissaoloja ja päivämuutoksia, eli viikkorunko). [nameOf] = näytettävä nimi (päiväohjelman nimi).
+     */
+    fun week(
+        residents: List<String>,
+        all: List<Group>,
+        ownPlans: Map<String, WeekPlan>,
+        monday: LocalDate,
+        nameOf: (WeekEvent) -> String = { it.cardName },
+        leaves: List<Leave> = emptyList(),
+        days: (String) -> ClientDay = { id ->
+            ClientDay(ownPlans[id] ?: WeekPlan(), Units.groupsFor(all, id), id, leaves = leaves.filter { it.memberId == id })
+        }
+    ): PlanWeek {
+        val selected = residents.distinct()
+        val byDay = mutableMapOf<Int, List<PlanItem>>()
+        val conflicts = mutableListOf<PlanConflict>()
+        val perResident = selected.associateWith { days(it) }
+        for (d in 1..7) {
+            val date = monday.plusDays((d - 1).toLong())
+            // Asukas → hänen päivänsä kohdat (avaimella).
+            val dayItems = selected.associateWith { rid ->
+                perResident.getValue(rid).eventsFor(date).map { e -> keyOf(rid, e) to e }
+            }
+            val merged = linkedMapOf<String, PlanItem>()
+            for (rid in selected) for ((key, e) in dayItems.getValue(rid)) {
+                val prev = merged[key]
+                merged[key] = if (prev == null) {
+                    PlanItem(
+                        key = key, day = d, start = e.time, end = e.until, name = nameOf(e), cardPhoto = e.cardPhoto,
+                        kind = e.kind, source = sourceOf(e.id, all), residents = listOf(rid), selected = selected.size
+                    )
+                } else prev.copy(residents = prev.residents + rid, timesDiffer = prev.timesDiffer || prev.start != e.time || prev.end != e.until)
+            }
+            byDay[d] = merged.values.sortedWith(compareBy({ WeekSchedule.minutesOf(it.start) }, { it.name }))
+            for (rid in selected) conflicts += conflictsFor(rid, d, dayItems.getValue(rid))
+        }
+        return PlanWeek(monday, selected, byDay, conflicts)
+    }
+
+    /** Avain: ryhmän kohta on sama kaikille; oma kohta yksilöidään asukkaalla. */
+    fun keyOf(residentId: String, e: WeekEvent): String =
+        if (GroupSchedule.isGroupEvent(e.id)) e.id else "own:$residentId:${e.id}"
+
+    /**
+     * Päällekkäisyydet yhden asukkaan päivässä. Kortti on hetki ([start], 1 min); kestävä kohta
+     * kestää [WeekEvent.until] asti. Saman ryhmän kohdat (toiminnan runko toiminnan aikana,
+     * siirtymäkortit) eivät ole päällekkäisyyksiä keskenään.
+     */
+    fun conflictsFor(residentId: String, day: Int, items: List<Pair<String, WeekEvent>>): List<PlanConflict> {
+        fun range(e: WeekEvent): IntRange {
+            val s = WeekSchedule.minutesOf(e.time)
+            val end = if (e.until.isNotBlank()) WeekSchedule.minutesOf(e.until) else s + 1
+            return s until maxOf(end, s + 1)
+        }
+        fun owner(e: WeekEvent): String = GroupSchedule.parse(e.id)?.first ?: "own"
+        val out = mutableListOf<PlanConflict>()
+        for (i in items.indices) for (j in i + 1 until items.size) {
+            val (ka, a) = items[i]
+            val (kb, b) = items[j]
+            if (owner(a) == owner(b) && owner(a) != "own") continue
+            val ra = range(a)
+            val rb = range(b)
+            if (ra.first < rb.last + 1 && rb.first < ra.last + 1) out += PlanConflict(residentId, day, ka, kb)
+        }
+        return out
+    }
+
+    /** Muutoksen vaikutus: verrataan viikkoa ennen ja jälkeen (samat valitut asukkaat). */
+    fun impact(before: PlanWeek, after: PlanWeek): PlanImpact {
+        fun signature(w: PlanWeek, rid: String): List<String> = (1..7).flatMap { d ->
+            w.days[d].orEmpty().filter { rid in it.residents }.map { "$d|${it.key}|${it.start}|${it.end}|${it.name}" }
+        }.sorted()
+        val residents = (before.residents + after.residents).distinct()
+        val affected = residents.filter { signature(before, it) != signature(after, it) }
+        return PlanImpact(
+            affected = affected,
+            unaffected = residents - affected.toSet(),
+            conflictsAdded = after.conflicts.filter { c -> before.conflicts.none { it.sameAs(c) } },
+            conflictsRemoved = before.conflicts.filter { c -> after.conflicts.none { it.sameAs(c) } }
+        )
+    }
+
+    // --- Muutokset (palauttavat uuden ryhmälistan; tallennus on näkymän ja varaston asia) ---
+
+    /** Nimetty joukko, jossa ovat täsmälleen nämä asukkaat (ehdotetaan ennen uuden luomista). */
+    fun groupWithMembers(all: List<Group>, members: Collection<String>): Group? {
+        val wanted = members.toSet()
+        return all.firstOrNull { it.kind == GroupKind.GROUP && it.members.toSet() == wanted }
+    }
+
+    /**
+     * Lisää kohta valituille: aina nimettyyn joukkoon (päätös 30.11.2026). [groupId] = olemassa
+     * oleva joukko; tyhjä = uusi joukko nimellä [groupName] ja jäseninä [members].
+     */
+    fun addForSelected(
+        all: List<Group>,
+        members: List<String>,
+        item: NewItem,
+        groupId: String,
+        groupName: String,
+        newId: () -> String
+    ): Pair<List<Group>, String> {
+        require(members.isNotEmpty()) { "Ei valittuja asukkaita" }
+        require(item.days.isNotEmpty()) { "Ei päiviä" }
+        val events = item.days.sorted().map { d ->
+            WeekEvent(
+                id = newId(), day = d, week = WeekSchedule.WEEK_A, time = item.time, kind = EventKind.CARD,
+                cardName = item.name, cardPhoto = item.cardPhoto, notify = item.notify, notifyBefore = item.notifyBefore
+            )
+        }
+        val existing = all.firstOrNull { it.id == groupId && groupId.isNotBlank() }
+        val group = if (existing != null) {
+            existing.copy(members = (existing.members + members).distinct(), plan = existing.plan.copy(events = existing.plan.events + events))
+        } else {
+            Group(id = newId(), name = groupName.trim().ifBlank { item.name }, members = members.distinct(), plan = WeekPlan(events))
+        }
+        return UnitOverrides.reconcile(all.filterNot { it.id == group.id } + group) to group.id
+    }
+
+    /** Ryhmän kohdan uusi kellonaika (koskee kaikkia jäseniä). */
+    fun moveGroupEvent(all: List<Group>, groupId: String, eventId: String, time: String): List<Group> =
+        UnitOverrides.reconcile(all.map { g ->
+            if (g.id != groupId) g
+            else g.copy(plan = g.plan.copy(events = g.plan.events.map { if (it.id == eventId) it.copy(time = time) else it }))
+        })
+
+    /** Toistuva poikkeus: asukkaalla ei tätä ryhmän kohtaa (ohjaajan oma poikkeus, ei lähdettä). */
+    fun skipForResident(all: List<Group>, groupId: String, eventId: String, residentId: String): List<Group> =
+        UnitOverrides.reconcile(all.map { g ->
+            if (g.id != groupId || g.exceptions.any { it.eventId == eventId && it.memberId == residentId }) g
+            else g.copy(exceptions = g.exceptions + MemberException(eventId, residentId, ExceptionKind.SKIP))
+        })
+
+    /** Jäsenet joukkoon tai pois. Tyhjä joukko palautetaan sellaisenaan: näkymä kysyy poistosta. */
+    fun setMembers(all: List<Group>, groupId: String, members: List<String>): List<Group> =
+        UnitOverrides.reconcile(all.map { g ->
+            if (g.id != groupId) g
+            else g.copy(members = members.distinct(), exceptions = g.exceptions.filter { it.memberId in members })
+        })
+
+    /** Asukkaat, joihin ryhmän kohta vaikuttaa (jäsenet ilman toistuvaa poikkeusta). */
+    fun reachOf(group: Group, eventId: String): List<String> =
+        group.members.filter { m -> group.exceptions.none { it.eventId == eventId && it.memberId == m } }
+}
