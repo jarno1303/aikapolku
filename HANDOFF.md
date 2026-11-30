@@ -80,6 +80,7 @@ Valmistelu: ohjatulla aloituksella yksikkö "Poistotesti", alayksiköt A ja B, a
 5. **Jatka → Poista**: Poistotesti, A, B, Kerho ja Päivätoiminta poistuvat listalta; asiakkaat A1, A2, B1 löytyvät edelleen.
 6. Uusi testiyksikkö, sama poisto ja valitse Asukkaat: vahvistuksessa pitää kirjoittaa POISTA ennen kuin Poista toimii; poiston jälkeen asiakkaat ovat poissa.
 7. Alayksikön poisto: poista vain A → Poistotesti ja B säilyvät.
+7b. Asukas kahdessa yksikössä: liitä B1 myös yksikköön A (Yksiköt ja ryhmät → A → muokkaa jäseniä), poista B asukkaineen → B1 näkyy kohdassa "Säilyvät, koska kuuluvat myös toiseen yksikköön" eikä poistu.
 8. Jos automaattinen varmuuskopio on käytössä: "Ota varmuuskopio nyt" päivittää ajan. Jos ei: ohje asetuksista.
 9. Tavallisen ryhmän (ei yksikkö) poisto toimii kuten ennen (⋮ → Poista ryhmä).
 

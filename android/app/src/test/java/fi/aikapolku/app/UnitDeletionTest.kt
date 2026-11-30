@@ -82,4 +82,31 @@ class UnitDeletionTest {
         val result = UnitDeletion.apply(all + other, villa, UnitDeletionChoice())
         assertTrue(result.groups.single { it.id == "muu" }.exceptions.isEmpty())
     }
+
+    @Test
+    fun `asukas, joka kuuluu myos sailyvaan yksikkoon, ei poistu`() {
+        val a = Group("ua", "A", listOf("q", "r"), kind = GroupKind.UNIT)
+        val b = Group("ub", "B", listOf("q"), kind = GroupKind.UNIT)
+        val plan = UnitDeletion.plan(a, listOf(a, b))
+        assertEquals(listOf("r"), plan.residents)
+        assertEquals(listOf("q"), plan.keptResidents)
+        assertEquals(listOf("r"), UnitDeletion.apply(listOf(a, b), a, UnitDeletionChoice(residents = true)).residents)
+    }
+
+    @Test
+    fun `alayksikot sailyvat - suora asukas, joka on myos alayksikossa, ei poistu`() {
+        val t = Group("t", "T", listOf("s", "u"), kind = GroupKind.UNIT)
+        val c = Group("c", "C", listOf("s"), kind = GroupKind.UNIT, parentId = "t")
+        val result = UnitDeletion.apply(listOf(t, c), t, UnitDeletionChoice(subUnits = false, residents = true))
+        assertEquals(listOf("u"), result.residents)
+        assertEquals("", result.groups.single { it.id == "c" }.parentId)
+    }
+
+    @Test
+    fun `silmukka - sailyva alayksikko ei tule omaksi yla-yksikokseen`() {
+        val x = Group("x", "X", kind = GroupKind.UNIT, parentId = "y")
+        val y = Group("y", "Y", kind = GroupKind.UNIT, parentId = "x")
+        val result = UnitDeletion.apply(listOf(x, y), x, UnitDeletionChoice(subUnits = false))
+        assertEquals("", result.groups.single { it.id == "y" }.parentId)
+    }
 }

@@ -877,7 +877,7 @@
     <string name="unit_delete_continue">Jatka</string>
     <string name="unit_delete_back">Takaisin</string>
     <string name="unit_delete_confirm_title">Vahvista poisto</string>
-    <string name="unit_delete_confirm_text">Poistoa ei voi perua. Tiedot saa takaisin vain varmuuskopiosta.</string>
+    <string name="unit_delete_confirm_text">Poistoa ei voi perua. Tiedot saa takaisin vain varmuuskopiosta. Huom. saman päivän myöhempi automaattinen varmuuskopio korvaa tämän päivän kopion.</string>
     <string name="unit_delete_confirm_word">Kirjoita %1$s vahvistaaksesi, että myös asukkaiden tiedot poistetaan.</string>
     <string name="unit_delete_confirm">Poista</string>
     <string name="unit_delete_backup_off">Automaattinen varmuuskopio ei ole käytössä. Voit ottaa sen käyttöön asetuksista ennen poistoa.</string>
@@ -885,7 +885,9 @@
     <string name="unit_delete_backup_now">Ota varmuuskopio nyt</string>
     <string name="unit_delete_backup_running">Otetaan varmuuskopiota…</string>
     <string name="unit_delete_backup_failed">Varmuuskopio epäonnistui. Tarkista kansio asetuksista.</string>
-    <string name="unit_delete_residents_left">%1$d asukasta jäi poistamatta (viimeistä asiakasta ei voi poistaa).</string>
+    <string name="unit_delete_residents_left">%1$d asukasta jäi poistamatta. Viimeistä asiakasta ei voi poistaa; poista hänet asiakkaan asetuksista, kun uusi asiakas on lisätty.</string>
+    <string name="unit_delete_last_profile">Laitteeseen jää aina vähintään yksi asiakas, joten yksi asukkaista säilyy.</string>
+    <string name="unit_delete_residents_elsewhere">Säilyvät, koska kuuluvat myös toiseen yksikköön: %1$s.</string>
     <string name="groups_delete">Poista ryhmä</string>
     <string name="groups_delete_title">Poistetaanko ryhmä %1$s?</string>
     <string name="groups_delete_text">Ryhmän runko poistuu asiakkaiden päivistä. Asiakkaiden omat kohdat säilyvät.</string>

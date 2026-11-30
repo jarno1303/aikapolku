@@ -545,5 +545,6 @@
 - Yksikön ⋮-valikossa "Poista yksikkö": vaihe 1 valinnat (alayksiköt kaikilta tasoilta ja yksikön omat toiminnat/ryhmät oletuksena, asukkaat ei), jaetut ryhmät säilyvät aina, viimeisin automaattinen varmuuskopio ja "Ota varmuuskopio nyt"; vaihe 2 yhteenveto ja vahvistus, asukkaiden poisto kirjoitetulla POISTA-vahvistuksella.
 - Alayksiköt säilytettäessä ne siirtyvät poistetun yksikön yläyksikön alle; vain suorat asukkaat koskevat poistoa.
 - Asiakkaan poisto (kaikki reitit) poistaa nyt myös hänen puhelimensa liitoksen paikan laitteelta.
-- Logiikka `UnitDeletion` (puhdas), `GroupStore.replaceAll`; testit `UnitDeletionTest` (6, ajettu pilvessä JVM-harnessilla).
+- Logiikka `UnitDeletion` (puhdas), `GroupStore.replaceAll`; testit `UnitDeletionTest` (9, ajettu pilvessä JVM-harnessilla).
+- Tarkastaja: ei käännösvirheitä. Korjattu: asukasta, joka kuuluu myös säilyvään yksikköön, ei poisteta (näytetään erikseen); poisto ei etene varmuuskopion ollessa kesken; poisto taustasäikeessä ja kerran (ei tuplapainallusta); ikkuna ja poisto samasta tallennetusta tilasta; silmukan yläyksikkö; laskuri vain olemassa oleville asiakkaille; toggleable-valinnat.
 

@@ -1,6 +1,6 @@
 package fi.aikapolku.app.week
 
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -55,6 +55,8 @@ internal fun UnitDeleteDialog(
     unit: Group,
     groups: List<Group>,
     profiles: List<Profile>,
+    /** Poisto käynnissä: painikkeet pois käytöstä (ei kahta poistoa). */
+    busy: Boolean,
     onDismiss: () -> Unit,
     onConfirm: (UnitDeletionChoice) -> Unit
 ) {
@@ -63,6 +65,8 @@ internal fun UnitDeleteDialog(
     var choice by remember { mutableStateOf(UnitDeletionChoice()) }
     var confirming by remember { mutableStateOf(false) }
     var typed by remember { mutableStateOf("") }
+    // Varmuuskopio kesken: poistoon ei voi edetä ennen kuin kopio on valmis.
+    var backupRunning by remember { mutableStateOf(false) }
     val plan = remember(unit, groups, choice.subUnits) { UnitDeletion.plan(unit, groups, choice.subUnits) }
     val withSubs = remember(unit, groups) { UnitDeletion.plan(unit, groups, true) }
     fun nameOf(id: String) = profiles.firstOrNull { it.id == id }?.name?.ifBlank { null } ?: context.getString(R.string.profile_unnamed)
@@ -112,12 +116,25 @@ internal fun UnitDeleteDialog(
                             fontSize = 13.sp,
                             color = if (choice.residents) MaterialTheme.colorScheme.error else AppColors.Muted
                         )
+                        if (choice.residents && profiles.isNotEmpty() && profiles.all { it.id in plan.residents }) {
+                            Text(stringResource(R.string.unit_delete_last_profile), fontSize = 13.sp, color = AppColors.Muted)
+                        }
                     }
-                    BackupLine(app)
+                    if (plan.keptResidents.isNotEmpty()) {
+                        Text(
+                            stringResource(R.string.unit_delete_residents_elsewhere, plan.keptResidents.map(::nameOf).joinToString(", ")),
+                            fontSize = 13.sp, color = AppColors.Muted
+                        )
+                    }
+                    BackupLine(app, backupRunning) { backupRunning = it }
                     Text(summary, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, modifier = Modifier.padding(top = 4.dp))
                 }
             },
-            confirmButton = { TextButton(onClick = { typed = ""; confirming = true }) { Text(stringResource(R.string.unit_delete_continue)) } },
+            confirmButton = {
+                TextButton(enabled = !backupRunning && !busy, onClick = { typed = ""; confirming = true }) {
+                    Text(stringResource(R.string.unit_delete_continue))
+                }
+            },
             dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } }
         )
     } else {
@@ -138,11 +155,11 @@ internal fun UnitDeleteDialog(
             },
             confirmButton = {
                 TextButton(
-                    enabled = !needsWord || typed.trim().equals(word, ignoreCase = true),
+                    enabled = !busy && (!needsWord || typed.trim().equals(word, ignoreCase = true)),
                     onClick = { onConfirm(choice) }
                 ) { Text(stringResource(R.string.unit_delete_confirm), color = MaterialTheme.colorScheme.error) }
             },
-            dismissButton = { TextButton(onClick = { confirming = false }) { Text(stringResource(R.string.unit_delete_back)) } }
+            dismissButton = { TextButton(enabled = !busy, onClick = { confirming = false }) { Text(stringResource(R.string.unit_delete_back)) } }
         )
     }
 }
@@ -150,7 +167,7 @@ internal fun UnitDeleteDialog(
 @Composable
 private fun ChoiceCheck(title: String, detail: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     Row(
-        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Checkbox) { onChange(!checked) },
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(value = checked, role = Role.Checkbox, onValueChange = onChange),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Checkbox(checked = checked, onCheckedChange = null)
@@ -163,10 +180,9 @@ private fun ChoiceCheck(title: String, detail: String, checked: Boolean, onChang
 
 /** Viimeisin automaattinen varmuuskopio ja mahdollisuus ottaa uusi ennen poistoa. */
 @Composable
-private fun BackupLine(app: android.content.Context) {
+private fun BackupLine(app: android.content.Context, running: Boolean, setRunning: (Boolean) -> Unit) {
     val scope = rememberCoroutineScope()
     var last by remember { mutableLongStateOf(AutoBackup.last(app)) }
-    var running by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
     if (!AutoBackup.enabled(app)) {
         Text(stringResource(R.string.unit_delete_backup_off), fontSize = 13.sp, color = AppColors.Change)
@@ -179,11 +195,11 @@ private fun BackupLine(app: android.content.Context) {
     OutlinedButton(
         enabled = !running,
         onClick = {
-            running = true
+            setRunning(true)
             failed = false
             scope.launch {
                 val ok = withContext(Dispatchers.IO) { runCatching { AutoBackup.runNow(app) }.getOrDefault(false) }
-                running = false
+                setRunning(false)
                 failed = !ok
                 last = AutoBackup.last(app)
             }

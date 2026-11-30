@@ -46,16 +46,30 @@ internal object ProfileSession {
     }
 
     fun delete(context: Context, id: String): Boolean {
-        if (id == ProfileStore.currentId(context)) stopTimers(context)
+        stopTimersIfCurrent(context, setOf(id))
+        val deleted = deleteData(context, id)
+        // Poistetun profiilin ilmoitukset eivät saa enää tulla.
+        EventReminders.reschedule(context.applicationContext)
+        changed()
+        return deleted
+    }
+
+    /** Ajastimet pois, jos valittu asiakas on poistettavien joukossa (pääsäikeessä ennen poistoa). */
+    fun stopTimersIfCurrent(context: Context, ids: Set<String>) {
+        if (ProfileStore.currentId(context) in ids) stopTimers(context)
+    }
+
+    /**
+     * Profiilin tiedot ja laiteliitos pois (taustasäikeessä kelpaa). Kutsujan vastuulla:
+     * [stopTimersIfCurrent] ennen, [EventReminders.reschedule] ja [changed] jälkeen.
+     */
+    fun deleteData(context: Context, id: String): Boolean {
         val deleted = ProfileStore.delete(context, id)
         // Paikan laitteella: poistetun asukkaan puhelimen liitos pois, ettei se enää hae tietoja.
         if (deleted) runCatching {
             val links = fi.aikapolku.app.link.LinkStore(context.applicationContext)
             links.peers().filter { it.resident == id }.forEach { links.removePeer(it.id, it.receiver) }
         }
-        // Poistetun profiilin ilmoitukset eivät saa enää tulla.
-        EventReminders.reschedule(context.applicationContext)
-        changed()
         return deleted
     }
 

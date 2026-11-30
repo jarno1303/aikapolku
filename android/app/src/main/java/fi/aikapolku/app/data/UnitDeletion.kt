@@ -7,14 +7,16 @@ package fi.aikapolku.app.data
  * - [subUnits]: yksikön kaikki alayksiköt (myös alempien tasojen); tyhjä, jos ne säilytetään.
  * - [ownGroups]: toiminnat ja ryhmät, joiden kaikki jäsenet ovat poistettavien yksiköiden asukkaita.
  * - [sharedGroups]: toiminnat ja ryhmät, joissa on myös muiden asukkaita (säilyvät aina).
- * - [residents]: poistettavien yksiköiden asukkaat (alayksiköiden vain, jos nekin poistetaan).
+ * - [residents]: poistettavien yksiköiden asukkaat (alayksiköiden vain, jos nekin poistetaan),
+ *   paitsi ne, jotka kuuluvat myös säilyvään yksikköön ([keptResidents]).
  */
 internal data class UnitDeletionPlan(
     val unit: Group,
     val subUnits: List<Group>,
     val ownGroups: List<Group>,
     val sharedGroups: List<Group>,
-    val residents: List<String>
+    val residents: List<String>,
+    val keptResidents: List<String> = emptyList()
 )
 
 /** Ohjaajan valinnat. Yksikkö itse poistetaan aina. */
@@ -43,10 +45,15 @@ internal object UnitDeletion {
             }
         }
         if (withSubUnits) walk(unit, setOf(unit.id))
-        val residents = (unit.members + subs.flatMap { it.members }).distinct()
-        val others = all.filter { it.kind != GroupKind.UNIT && it.members.any { m -> m in residents } }
-        val (own, shared) = others.partition { g -> g.members.all { it in residents } }
-        return UnitDeletionPlan(unit, subs, own, shared, residents)
+        val removedUnits = setOf(unit.id) + subs.map { it.id }
+        val candidates = (unit.members + subs.flatMap { it.members }).distinct()
+        // Jäsenyys ei ole yksinomainen: säilyvään yksikköön kuuluvaa asukasta ei koskaan poisteta.
+        val (kept, residents) = candidates.partition { r ->
+            all.any { it.kind == GroupKind.UNIT && it.id !in removedUnits && r in it.members }
+        }
+        val others = all.filter { it.kind != GroupKind.UNIT && it.members.any { m -> m in candidates } }
+        val (own, shared) = others.partition { g -> g.members.all { it in candidates } }
+        return UnitDeletionPlan(unit, subs, own, shared, residents, kept)
     }
 
     /**
@@ -62,7 +69,10 @@ internal object UnitDeletion {
             if (choice.ownGroups) plan.ownGroups.forEach { add(it.id) }
         }
         val kept = all.filterNot { it.id in removed }.map { g ->
-            if (g.kind == GroupKind.UNIT && g.parentId == plan.unit.id) g.copy(parentId = plan.unit.parentId) else g
+            if (g.kind == GroupKind.UNIT && g.parentId == plan.unit.id) {
+                val p = plan.unit.parentId
+                g.copy(parentId = if (p == g.id || p in removed) "" else p)
+            } else g
         }
         val residents = if (choice.residents) plan.residents else emptyList()
         return UnitDeletionResult(UnitOverrides.reconcile(kept), removed, residents)

@@ -47,6 +47,9 @@ import fi.aikapolku.app.data.Units
 import fi.aikapolku.app.data.WeekSchedule
 import fi.aikapolku.app.data.Profile
 import fi.aikapolku.app.data.ProfileStore
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import fi.aikapolku.app.data.WeekStore
 import fi.aikapolku.app.profiles.ProfileAvatar
 import fi.aikapolku.app.profiles.profileName
@@ -99,25 +102,41 @@ internal fun GroupsScreen(canEdit: Boolean) {
     val open = groups.firstOrNull { it.id == openId }
     // Yksikön poisto (30.11.2026): valinnat ja vahvistus omassa ikkunassaan.
     var deletingUnit by remember { mutableStateOf<Group?>(null) }
+    var deleteBusy by remember { mutableStateOf(false) }
+    val deleteScope = androidx.compose.runtime.rememberCoroutineScope()
     deletingUnit?.let { unit ->
+        // Ikkuna ja poisto samasta tallennetusta tilasta (ei vanhentunutta listaa).
+        val stored = remember(unit) { store.load() }
         UnitDeleteDialog(
-            unit = unit,
-            groups = groups,
+            unit = stored.firstOrNull { it.id == unit.id } ?: unit,
+            groups = stored,
             profiles = profiles,
-            onDismiss = { deletingUnit = null },
+            busy = deleteBusy,
+            onDismiss = { if (!deleteBusy) deletingUnit = null },
             onConfirm = { choice ->
-                val result = fi.aikapolku.app.data.UnitDeletion.apply(store.load(), unit, choice)
-                store.replaceAll(result.groups, result.removedGroupIds)
-                if (fi.aikapolku.app.data.UnitScope.get(app) in result.removedGroupIds) fi.aikapolku.app.data.UnitScope.set(app, "")
-                val notDeleted = result.residents.count { !fi.aikapolku.app.profiles.ProfileSession.delete(app, it) }
-                if (notDeleted > 0) {
-                    android.widget.Toast.makeText(app, app.getString(R.string.unit_delete_residents_left, notDeleted), android.widget.Toast.LENGTH_LONG).show()
+                if (deleteBusy) return@UnitDeleteDialog
+                deleteBusy = true
+                if (choice.residents) fi.aikapolku.app.profiles.ProfileSession.stopTimersIfCurrent(app, unit.members.toSet() + Units.residents(unit, groups))
+                deleteScope.launch {
+                    // Raskas työ (tiedostot, Keystore) taustasäikeessä; näkymä päivitetään lopuksi.
+                    val notDeleted = withContext(Dispatchers.IO) {
+                        val result = fi.aikapolku.app.data.UnitDeletion.apply(store.load(), unit, choice)
+                        store.replaceAll(result.groups, result.removedGroupIds)
+                        if (fi.aikapolku.app.data.UnitScope.get(app) in result.removedGroupIds) fi.aikapolku.app.data.UnitScope.set(app, "")
+                        val existing = ProfileStore.list(app).map { it.id }.toSet()
+                        result.residents.filter { it in existing }.count { !fi.aikapolku.app.profiles.ProfileSession.deleteData(app, it) }
+                    }
+                    if (choice.residents) fi.aikapolku.app.profiles.ProfileSession.changed()
+                    if (notDeleted > 0) {
+                        android.widget.Toast.makeText(app, app.getString(R.string.unit_delete_residents_left, notDeleted), android.widget.Toast.LENGTH_LONG).show()
+                    }
+                    groups = store.load().sortedBy { it.name.lowercase() }
+                    deleteBusy = false
+                    deletingUnit = null
+                    openId = null
+                    EventReminders.reschedule(app)
+                    GroupSession.changed()
                 }
-                groups = store.load().sortedBy { it.name.lowercase() }
-                deletingUnit = null
-                openId = null
-                EventReminders.reschedule(app)
-                GroupSession.changed()
             }
         )
     }
