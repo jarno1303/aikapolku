@@ -165,6 +165,14 @@ internal fun ResidentRoundScreen(profileId: String, startAt: Int?, onClose: () -
     var rights by remember(profileId) { mutableStateOf(info.rights) }
     var self by remember(profileId) { mutableStateOf(SelfSettings.load(app, profileId)) }
     val selfSaved = remember(profileId) { mutableStateOf(SelfSettings.load(app, profileId)) }
+    // Vahvistettu ehdotus (esim. lisäaika) näkyy heti myös kysymyksessä 6.
+    androidx.compose.runtime.LaunchedEffect(applied) {
+        if (applied) {
+            val fresh = SelfSettings.load(app, profileId)
+            self = fresh
+            selfSaved.value = fresh
+        }
+    }
     // Muutoksen tekijän nimikirjaimet: aina tyhjänä (ei edellisen tarkistajan nimiä).
     var initials by remember(profileId) { mutableStateOf("") }
     val rightsChanged = rights != info.rights || self != selfSaved.value
@@ -184,7 +192,7 @@ internal fun ResidentRoundScreen(profileId: String, startAt: Int?, onClose: () -
                 ownItems = emptyList()
                 EventReminders.reschedule(app)
             }
-            3 -> if (note != info.stressNote) persist(info.copy(stressNote = ResidentRound.note(note)))
+            3 -> if (ResidentRound.note(note) != info.stressNote) persist(info.copy(stressNote = ResidentRound.note(note)))
             4 -> ChangeStore(app, profileId).setDefaultReveal(reveal)
             // Kesken (edustajan määräys tarkistamatta tai nimikirjaimet puuttuvat): ei tallenneta.
             5 -> if (rightsChanged && !rightsBlocked) {
@@ -581,7 +589,7 @@ internal fun saveRights(
         context.getString(if (s.moreAllowed) R.string.rights_log_more_on else R.string.rights_log_more_off),
         context.getString(if (s.ownState) R.string.rights_log_own_on else R.string.rights_log_own_off)
     )
-    if (newSelf != oldSelf) SelfSettings.save(context.applicationContext, profileId, newSelf)
+    if (newSelf != oldSelf) SelfSettings.save(context.applicationContext, profileId, oldSelf, newSelf)
     val before = describe(old, oldSelf)
     val changes = describe(new, newSelf).filter { it !in before }
     if (changes.isEmpty()) return new.copy(log = old.log)

@@ -552,5 +552,6 @@
 - Varmuuskopio: `varmuus/ennen-asukaskierros-20261130` (7fb0316) ja zip PC:lle.
 - Asukaskierros (7 kysymystä, jatkettavissa): omat menot ja muistutukset, kuvat ja äänet (oma ennakkovaroitusäänite), mieluisat (CardLibraryDialogin ylimpänä), kuormitus → ehdotukset vahvistettaviksi (`StressSuggestions`), "Muu" vapaa teksti rajattuna, muutosten näkymisen oletus (`ChangeStore.setDefaultReveal`), B6, yhteenveto.
 - Avaus: ohjatun aloituksen jälkeen, Asetukset → Asukkaan omat asiat, etusivun muistutukset (kesken / tarkistus myöhässä).
+- Tarkastaja (kaksi kierrosta): ei käännösvirheitä. Korjattu mm. yläpalkin takaisin-nuoli (tallentaa), roolinvaihto vie aina aloitukseen (asukas ei näe ohjaajan sivuja), avauspyyntö kulutetaan heti, B6-muutokset vaativat nimikirjaimet ja kirjautuvat lokiin, itse tehtävät asetukset puskurissa (Peruuta ei muuta), kortit oikealta asukkaalta, mieluisat vierityksessä, muutosten näkymisen oletus omalla avaimella, tallennus vain muuttuneille kentille.
 - Tallennus `ProfileScope.RESIDENT` (poistuu asukkaan mukana, varmuuskopioon ja vientiin, ei asukkaan puhelimeen). Testit `ResidentRoundTest` (8, JVM), `ResidentInfoStoreTest` (Robolectric).
 

@@ -217,11 +217,15 @@ internal data class SelfSettings(val doneMode: String, val moreMinutes: Int, val
             )
         }
 
-        fun save(context: Context, profileId: String, s: SelfSettings) {
-            ProfileScope.prefs(context, ProfileScope.RUN_PREFS, profileId).edit()
-                .putString("done_mode", s.doneMode).putBoolean(OwnState.KEY_ENABLED, s.ownState).commit()
-            ProfileScope.prefs(context, ProfileScope.TIMER_PREFS, profileId).edit()
-                .putInt(MoreTime.MINUTES_KEY, s.moreMinutes).commit()
+        /** Kirjoittaa vain muuttuneet kentät (ei kumoa välissä vahvistettuja ehdotuksia). */
+        fun save(context: Context, profileId: String, old: SelfSettings, s: SelfSettings) {
+            val run = ProfileScope.prefs(context, ProfileScope.RUN_PREFS, profileId).edit()
+            if (s.doneMode != old.doneMode) run.putString("done_mode", s.doneMode)
+            if (s.ownState != old.ownState) run.putBoolean(OwnState.KEY_ENABLED, s.ownState)
+            run.commit()
+            if (s.moreAllowed != old.moreAllowed) {
+                ProfileScope.prefs(context, ProfileScope.TIMER_PREFS, profileId).edit().putInt(MoreTime.MINUTES_KEY, s.moreMinutes).commit()
+            }
         }
     }
 }
