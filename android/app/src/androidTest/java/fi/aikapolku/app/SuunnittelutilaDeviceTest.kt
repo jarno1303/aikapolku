@@ -54,6 +54,8 @@ class SuunnittelutilaDeviceTest : UiDeviceTest() {
 
     @Test
     fun suunnittelutila_poikkeus_ja_lisays_valituille() {
+        // Edellisen ajon kuvat pois (keskeytetty ajo jättää ne kansioon).
+        shell("rm -f $dir/s-*.png")
         val ids = profiles("Aino", "Eero", "Liisa")
         setUpUnit(ids)
         launch(caregiver = true) {
