@@ -1027,7 +1027,7 @@
     <string name="wizard_round_name_hint">Esim. Saunavuoro</string>
     <string name="wizard_round_needs">Anna joukolle nimi ja valitse asukkaat.</string>
     <string name="wizard_add_round">Lisää kohdejoukko</string>
-    <string name="wizard_add_round_info">Onko alayksiköllä tai joillakin asukkailla omia yhteisiä kohtia? Esim. Omenassa aamiainen eri aikaan tai saunavuoro torstaisin.</string>
+    <string name="wizard_add_round_info">Onko alayksiköllä tai joillakin asukkailla omia yhteisiä kohtia? Esim. Omenassa aamupala eri aikaan tai saunavuoro torstaisin.</string>
     <string name="wizard_remove_round">Poista joukko</string>
     <string name="wizard_add_item">Lisää kohta</string>
     <string name="wizard_item_different_time">%1$s eri aikaan</string>
@@ -1047,7 +1047,7 @@
     <string name="wizard_existing">Tai valitse jo lisätty asiakas:</string>
     <string name="wizard_names_needed">Anna jokaiselle asukkaalle nimi.</string>
     <string name="wizard_meals_title">Yhteiset kohdat</string>
-    <string name="wizard_meals_info">Kerro kerran, mikä on yhteistä. Aloita koko yksiköstä, lisää sitten alayksiköiden ja asukasjoukkojen omat kohdat. Tarkempi voittaa: Omenan oma aamiainen korvaa yksikön aamiaisen Omenan asukkailla. Yhteinen kohta ei näy asukkaalle, joka on silloin toiminnassa.</string>
+    <string name="wizard_meals_info">Kerro kerran, mikä on yhteistä. Aloita koko yksiköstä, lisää sitten alayksiköiden ja asukasjoukkojen omat kohdat. Tarkempi voittaa: Omenan oma aamupala korvaa yksikön aamupalan Omenan asukkailla. Yhteinen kohta ei näy asukkaalle, joka on silloin toiminnassa.</string>
     <string name="wizard_weekdays">Arki %1$s</string>
     <string name="wizard_weekend">Vkl %1$s</string>
     <string name="wizard_activities_title">Päivän toiminnat</string>

@@ -1,4 +1,4 @@
-# HANDOFF – AikaPolku (päivitetty 24.11.2026)
+# HANDOFF – AikaPolku (päivitetty 30.11.2026)
 
 Lue tämä ensin. Sitten `docs/TUTKIELMA_OPTIMAALINEN_SOVELLUS.md` (v1.8), `docs/YKSIKKOMALLI_SUUNNITELMA.md`, `docs/PAIKAN_LAITE_SUUNNITELMA.md` ja `docs/TIETOSUOJA_PUUTELISTA.md` (päälähde: periaatteet, tunnisteet A1–C7, G1–G6, X1–X4, Päätökset-loki).
 
@@ -32,7 +32,9 @@ Kaikki työ on yhdessä ketjussa; uusin haara sisältää kaikki aiemmat (muutos
 
 | Haara | Sisältö | Tila |
 |---|---|---|
-| `claude/aikapolku-yksikkomalli-2026-11-15` | **Uusin.** A1–A4, A2, yksikkömalli V1–V4, valinta/odotus/oma tila, yksikön yhteys, palautemuutokset, vaakatila ja tabletit, paikan laite (A5), tietosuoja T1–T6, ohjatun aloituksen laajennus, värikoodaus, kello, widget, materiaalit; 24.11. tietoturvakorjaukset ja dokumenttien ajantasaistus | Täysi tarkistus OK 24.11. (3530241): käännös, kaikki yksikkötestit, lint 0 virhettä. **Puhelintestit kuittaamatta** |
+| `claude/aikapolku-kohdejoukko-2026-11-30` | **Uusin.** Yksikkömallihaara + ohjattu aloitus kohdejoukoittain (`docs/KOHDEJOUKKO_SUUNNITELMA.md`) | JVM-logiikkatestit OK pilvessä (UnitSetupTest 16/16, UnitsTest), tarkastaja käynyt läpi. **Käännös, lint ja puhelintesti PC:llä ajamatta** |
+| `varmuus/ennen-kohdejoukko-20261130` | **Pysyvä varmuuskopio, ei muuteta** (072c61b = yksikkömallihaaran tila 24.11.). Lisäksi zip PC:n kansiossa `varmuuskopiot/` | – |
+| `claude/aikapolku-yksikkomalli-2026-11-15` | Edellinen. A1–A4, A2, yksikkömalli V1–V4, valinta/odotus/oma tila, yksikön yhteys, palautemuutokset, vaakatila ja tabletit, paikan laite (A5), tietosuoja T1–T6, ohjatun aloituksen laajennus, värikoodaus, kello, widget, materiaalit; 24.11. tietoturvakorjaukset ja dokumenttien ajantasaistus | Täysi tarkistus OK 24.11. (3530241): käännös, kaikki yksikkötestit, lint 0 virhettä. **Puhelintestit kuittaamatta** |
 | `main` | Vain dokumentit 15.11. asti | Yhdistetään vasta puhelintestien jälkeen |
 | `varmuus/ennen-ajantasaistus-20261124` | Varmuuskopio ennen 24.11. muutoksia (13ba513) | – |
 | `varmuus/*`, `varmuuskopio/*`, `backup/*` | Aiemmat varmuuskopiot | Voi siivota mainiin yhdistämisen jälkeen |
@@ -49,6 +51,22 @@ Valmistelu: uusin APK (`aja-aikapolku.ps1 -branch claude/aikapolku-yksikkomalli-
 6. **Värikoodaus, kello korteissa, widget:** luokat ja merkit, asukaskohtainen pois, kello Nyt-kortissa, pieni ja leveä widget (päivittyy tapahtuman rajalla, napautus ei käynnistä alusta).
 7. **Tietosuoja:** paikan laite ilman näytön lukitusta → ohjaajatila estetty; lukitusnäytön ilmoitus ilman nimeä; vienti vaatii salasanan; ohjaajan näkymä piilossa sovellusvaihtajassa; automaattinen varmuuskopio kansioon ja palautus; Poista kaikki tiedot.
 8. **Vaakatila ja tabletti:** asiakkaan näkymät mahtuvat ilman vieritystä (paitsi koko päivän aikajana).
+
+### Ohjattu aloitus kohdejoukoittain (30.11.) – puhelin tai tabletti, ohjaajan rooli
+
+Valmistelu: asenna uusin APK haarasta `claude/aikapolku-kohdejoukko-2026-11-30`. Ohjaajan etusivu → Luo yksikkö ohjatusti.
+1. Yksikkö "Villa Testi", alayksiköt Omena ja Päärynä; asukkaat Aino ja Eero Omenaan, Liisa Päärynään.
+2. Vaihe 3 "Yhteiset kohdat": koko yksikön kortissa oletusruokailut; muuta lounaan arkiaika, kytke iltapala pois ja takaisin.
+3. "+ Omena" → "Aamupala eri aikaan" → arkiaika 7.30.
+4. "+ Valitut asukkaat": nimi Saunavuoro, valitse "Koko Omena" (Aino ja Eero valittuina), "+ Lisää kohta" → valitse kortti (esim. Musiikki) → arkiaika 18.00, päiviksi vain to.
+5. Jätä nimi tyhjäksi: Seuraava-painike ei toimi ja punainen ohje näkyy; anna nimi → toimii.
+6. Vaihe 4: lisää Päivätoiminta, "Kuka käy" → pikavalinta "Koko Omena"; vaihe 7: perusrutiinin "Kaikki"-pikavalinta.
+7. Esikatselu: Huomiot-kortissa "Omena: Aamupala (ma–pe) korvaa joukon Villa Testi saman kohdan". Ainon maanantai: aamupala 7.30; Liisan maanantai: aamupala 8.00; Ainon torstai: Saunavuoron kohta 18.00.
+8. Tallenna → Yksiköt ja ryhmät: Omenan rungossa oma aamupala, Saunavuoro ryhmissä. Asukkaana (testitilan roolinvaihto) Ainon päivä vastaa esikatselua.
+9. Yksiköt ja ryhmät → Saunavuoro: poista Eero jäsenistä → Eeron torstain kohdat palaavat yksikön mukaisiksi; lisää hänet takaisin → korvaus palaa.
+10. Lisää myöhemmin uusi asukas Päärynään Yksiköt-näkymästä: hän saa aamupalan 8.00 (ei kahta aamupalaa).
+11. Palaa ohjatussa aloituksessa vaiheeseen 1 ja poista alayksikkö, jolla on omia kohtia: sen kohdejoukko häviää, muut säilyvät eikä sovellus kaadu.
+12. Vaakatila (puhelin ja tabletti): vaihe 3 ja esikatselu luettavia, painikkeet vähintään sormen kokoisia.
 
 ### Kahden laitteen siirtotesti (A5)
 
@@ -71,7 +89,7 @@ Valmistelu: uusin APK (`aja-aikapolku.ps1 -branch claude/aikapolku-yksikkomalli-
 
 ## Seuraavaksi (sovittu 24.11.2026)
 
-**Uusia ominaisuuksia ei lisätä ennen kohtia 1–4.**
+**Uusia ominaisuuksia ei lisätä ennen kohtia 1–4.** Poikkeus 30.11. (JarnoL:n päätös): ohjattu aloitus kohdejoukoittain tehtiin ennen puhelintestejä omaan haaraansa, koska käyttöönoton helppous ratkaisee pilotin. Puhelintestit ajetaan nyt uusimmasta haarasta `claude/aikapolku-kohdejoukko-2026-11-30`.
 
 1. ~~24.11. muutosten käännös ja testit PC:llä~~ – tehty 24.11. (3530241), kaikki OK.
 2. Puhelintestit (yllä) ja kahden laitteen siirtotesti → VIKA-korjaukset.

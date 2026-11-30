@@ -31,7 +31,12 @@ internal data class MemberException(
     val memberId: String,
     val kind: ExceptionKind,
     val cardName: String = "",
-    val cardPhoto: String = ""
+    val cardPhoto: String = "",
+    /**
+     * Kohdejoukon korvaus (30.11.2026): valitun asukasjoukon ryhmä, jonka kohta korvaa tämän.
+     * Tyhjä = ohjaajan itse tekemä poikkeus. Lähteelliset lasketaan uudelleen ([UnitOverrides]).
+     */
+    val source: String = ""
 )
 
 internal data class Group(
@@ -52,7 +57,9 @@ internal data class Group(
     val cardPhoto: String = "",
     /** Siirtymäkortit (Y6): ohjaajan käyttöön ottamina; tyhjä = ei korttia. */
     val leaveCard: String = "",
-    val returnCard: String = ""
+    val returnCard: String = "",
+    /** Valittujen asukkaiden joukko (ohjattu aloitus): sen kohdat korvaavat yksikön saman kortin samana päivänä. */
+    val overrides: Boolean = false
 )
 
 /** Ryhmän rungon päättely asiakkaalle: puhdas logiikka, testattavissa ilman laitetta. */
@@ -305,10 +312,11 @@ internal class GroupStore(context: Context) {
         prefs.edit().putString(KEY_GROUPS, encode(groups)).commit()
     }
 
-    fun upsert(group: Group) = save(load().filterNot { it.id == group.id } + group)
+    /** Ohjaajan muokkaus: kohdejoukkojen korvaukset lasketaan uudelleen (jäsenet ja kohdat ajan tasalla). */
+    fun upsert(group: Group) = save(UnitOverrides.reconcile(load().filterNot { it.id == group.id } + group))
 
     fun delete(groupId: String) {
-        save(load().filterNot { it.id == groupId })
+        save(UnitOverrides.reconcile(load().filterNot { it.id == groupId }))
         saveAbsences(absences() - groupId)
         saveChanges(allChanges() - groupId)
     }
@@ -426,6 +434,7 @@ internal class GroupStore(context: Context) {
                             .put("kind", e.kind.key)
                             .put("cardName", e.cardName)
                             .put("cardPhoto", e.cardPhoto)
+                            .put("source", e.source)
                     )
                 }
                 array.put(
@@ -449,6 +458,7 @@ internal class GroupStore(context: Context) {
                         .put("cardPhoto", g.cardPhoto)
                         .put("leaveCard", g.leaveCard)
                         .put("returnCard", g.returnCard)
+                        .put("overrides", g.overrides)
                 )
             }
             return JSONObject().put("version", 1).put("groups", array).toString()
@@ -469,7 +479,7 @@ internal class GroupStore(context: Context) {
                         val eventId = e.optString("eventId")
                         val memberId = e.optString("memberId")
                         if (eventId.isBlank() || memberId.isBlank()) null
-                        else MemberException(eventId, memberId, ExceptionKind.from(e.optString("kind")), e.optString("cardName"), e.optString("cardPhoto"))
+                        else MemberException(eventId, memberId, ExceptionKind.from(e.optString("kind")), e.optString("cardName"), e.optString("cardPhoto"), e.optString("source"))
                     }
                 }.orEmpty()
                 fun time(t: String) = WeekSchedule.minutesOf(t).let { WeekSchedule.formatTime(it / 60, it % 60) }
@@ -501,7 +511,8 @@ internal class GroupStore(context: Context) {
                     memberTimes = memberTimes,
                     cardPhoto = o.optString("cardPhoto"),
                     leaveCard = o.optString("leaveCard"),
-                    returnCard = o.optString("returnCard")
+                    returnCard = o.optString("returnCard"),
+                    overrides = o.optBoolean("overrides", false)
                 )
             }
         }

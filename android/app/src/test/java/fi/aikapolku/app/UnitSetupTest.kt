@@ -189,4 +189,47 @@ class UnitSetupTest {
         assertTrue(groups.filter { it.kind == GroupKind.UNIT }.all { it.exceptions.isEmpty() })
         assertTrue(groups.drop(1).filter { it.kind == GroupKind.UNIT }.all { it.plan.events.isEmpty() })
     }
+
+    // --- Korvaukset pysyvät oikein myöhemmissä muutoksissa (UnitOverrides) ---
+
+    private fun eveningSnack(groups: List<fi.aikapolku.app.data.Group>, m: String) =
+        dayOf(groups, m, monday.plusDays(3)).filter { it.cardName == "evening_snack" }.map { it.time }
+
+    @Test
+    fun `jasen poistetaan valitusta joukosta - yksikon kohta palaa`() {
+        val groups = UnitSetup.build(spec.copy(rounds = listOf(sauna)), ::id)
+        assertEquals(listOf("19:30"), eveningSnack(groups, "o1"))
+        val edited = fi.aikapolku.app.data.UnitOverrides.reconcile(groups.map { if (it.name == "Saunavuoro") it.copy(members = listOf("p1")) else it })
+        assertEquals(listOf("20:00"), eveningSnack(edited, "o1"))
+        assertEquals(listOf("19:30"), eveningSnack(edited, "p1"))
+    }
+
+    @Test
+    fun `uusi jasen valittuun joukkoon - ei kahta iltapalaa`() {
+        val groups = UnitSetup.build(spec.copy(rounds = listOf(sauna)), ::id)
+        val edited = fi.aikapolku.app.data.UnitOverrides.reconcile(groups.map { if (it.name == "Saunavuoro") it.copy(members = it.members + "o2") else it })
+        assertEquals(listOf("19:30"), eveningSnack(edited, "o2"))
+    }
+
+    @Test
+    fun `valittu joukko poistetaan - poikkeukset poistuvat, ohjaajan oma poikkeus sailyy`() {
+        val groups = UnitSetup.build(spec.copy(rounds = listOf(sauna)), ::id)
+        val top = groups.first()
+        val lunch = top.plan.events.first { it.cardName == "lunch_meal" && it.day == 1 }
+        val manual = fi.aikapolku.app.data.MemberException(lunch.id, "o2", fi.aikapolku.app.data.ExceptionKind.SKIP)
+        val withManual = groups.map { if (it.id == top.id) it.copy(exceptions = it.exceptions + manual) else it }
+        val edited = fi.aikapolku.app.data.UnitOverrides.reconcile(withManual.filterNot { it.name == "Saunavuoro" })
+        val exceptions = edited.flatMap { it.exceptions }
+        assertEquals(listOf(manual), exceptions)
+        assertEquals(listOf("20:00"), eveningSnack(edited, "o1"))
+    }
+
+    @Test
+    fun `korvaus on idempotentti ja kulkee tallennusmuodossa`() {
+        val groups = UnitSetup.build(spec.copy(rounds = listOf(sauna)), ::id)
+        assertEquals(groups, fi.aikapolku.app.data.UnitOverrides.reconcile(groups))
+        val decoded = fi.aikapolku.app.data.GroupStore.decode(fi.aikapolku.app.data.GroupStore.encode(groups))
+        assertEquals(groups, decoded)
+    }
 }
+

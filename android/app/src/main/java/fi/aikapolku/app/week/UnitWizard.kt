@@ -23,6 +23,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -252,13 +253,21 @@ internal fun UnitWizard(onDone: () -> Unit, onCancel: () -> Unit) {
             // Koko yksikkö.
             RoundCard(stringResource(R.string.wizard_round_unit, unitName.ifBlank { stringResource(R.string.unit_kind_unit) })) {
                 meals.forEachIndexed { i, meal ->
-                    ItemEditor(meal, onChange = { m -> meals = meals.toMutableList().also { it[i] = m } }, onRemove = null)
+                    // Valmiit ruokailut kytketään pois, itse lisätyt (oma kuva) voi poistaa.
+                    ItemEditor(
+                        meal,
+                        onChange = { m -> meals = meals.toMutableList().also { it[i] = m } },
+                        onRemove = if (meal.photo.isNotBlank()) ({ meals = meals.filterIndexed { j, _ -> j != i } }) else null
+                    )
                 }
                 AddItemButton { item -> meals = meals + item.copy(notifyBefore = remind) }
             }
             // Alayksiköt ja valitut asukkaat.
             rounds.forEachIndexed { ri, round ->
+                // Nimettömän alayksikön joukko odottaa piilossa (nimi voi palata); rakennuksessa se ohitetaan.
+                if (!round.selected && subUnits.getOrElse(round.subUnit) { "" }.isBlank()) return@forEachIndexed
                 fun update(x: WizardRound) { rounds = rounds.toMutableList().also { it[ri] = x } }
+                key(ri, round.subUnit) {
                 val title = if (round.selected) stringResource(R.string.wizard_round_selected) else subUnits.getOrElse(round.subUnit) { "" }
                 RoundCard(title) {
                     if (round.selected) {
@@ -293,6 +302,7 @@ internal fun UnitWizard(onDone: () -> Unit, onCancel: () -> Unit) {
                     }
                     AddItemButton { item -> update(round.copy(items = round.items + item.copy(notifyBefore = remind))) }
                     TextButton(onClick = { rounds = rounds.filterIndexed { j, _ -> j != ri } }) { Text(stringResource(R.string.wizard_remove_round)) }
+                }
                 }
             }
             // Uusi kohdejoukko: alayksikkö, jolla ei vielä ole omia kohtia, tai valitut asukkaat.
@@ -496,7 +506,10 @@ internal fun UnitWizard(onDone: () -> Unit, onCancel: () -> Unit) {
     // Uusille asukkaille tarvitaan nimi; jo lisätty asiakas kelpaa sellaisenaan.
     val residentsMissing = step == 1 && (residents.isEmpty() || residents.any { it.key.startsWith("new:") && it.name.isBlank() })
     // Valittujen asukkaiden joukko tarvitsee nimen ja asukkaat, jos sillä on kohtia.
-    val roundMissing = step == 2 && rounds.any { it.selected && it.items.isNotEmpty() && (it.name.isBlank() || it.members.isEmpty()) }
+    val roundMissing = step == 2 && (
+        rounds.any { it.selected && it.items.isNotEmpty() && (it.name.isBlank() || it.members.isEmpty()) } ||
+            (meals + rounds.flatMap { it.items }).any { (it.weekday != null || it.weekend != null) && it.days.isEmpty() }
+        )
     if (residentsMissing && residents.isNotEmpty()) Text(stringResource(R.string.wizard_names_needed), color = AppColors.Change, fontSize = 13.sp)
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
         SecondaryButton(stringResource(if (step == 0) R.string.cancel else R.string.wizard_back), ::back, modifier = Modifier.weight(1f))

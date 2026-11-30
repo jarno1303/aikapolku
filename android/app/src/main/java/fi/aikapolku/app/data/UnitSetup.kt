@@ -151,25 +151,23 @@ internal object UnitSetup {
             }
         }
 
-        // 2. Valitut asukkaat: omat ryhmät; korvaavat laajemman joukon kohdan asukaskohtaisella poikkeuksella.
+        // 2. Valitut asukkaat: omat ryhmät. Korvaukset (poikkeukset) lasketaan lopuksi [UnitOverrides]illa,
+        // jotta ne pysyvät oikein, kun ryhmän jäseniä tai kohtia myöhemmin muutetaan.
         val selected = spec.rounds.mapNotNull { r ->
             val t = r.target as? RoundTarget.Selected ?: return@mapNotNull null
             if (t.name.isBlank() || t.members.isEmpty()) return@mapNotNull null
             Triple(t.name.trim(), t.members.toList().distinct(), itemEvents(r.items))
         }.filter { it.third.isNotEmpty() }
-        val subExceptions = subIndex.associateWith { mutableListOf<MemberException>() }
         selected.forEach { (name, members, events) ->
             events.forEach { e ->
                 members.forEach { m ->
                     val sub = subIndex.firstOrNull { m in subMembers.getValue(it) }
-                    if (sub != null) subEvents.getValue(sub).filter { key(it) == key(e) }.forEach { b ->
-                        subExceptions.getValue(sub) += MemberException(b.id, m, ExceptionKind.SKIP)
+                    if (sub != null && subEvents.getValue(sub).any { key(it) == key(e) }) {
                         note(NoteKind.REPLACES, name, spec.subUnits[sub].name.trim(), e.cardName, e.day, setOf(m))
                     }
                     val inUnit = sub != null || m in directMembers
                     val skipped = topExceptions.filter { it.memberId == m }.map { it.eventId }.toSet()
-                    if (inUnit) topEvents.filter { key(it) == key(e) && it.id !in skipped }.forEach { b ->
-                        topExceptions += MemberException(b.id, m, ExceptionKind.SKIP)
+                    if (inUnit && topEvents.any { key(it) == key(e) && it.id !in skipped }) {
                         note(NoteKind.REPLACES, name, topName, e.cardName, e.day, setOf(m))
                     }
                 }
@@ -197,12 +195,12 @@ internal object UnitSetup {
         val subs = subIndex.map { i ->
             Group(
                 subIds.getValue(i), spec.subUnits[i].name.trim(), subMembers.getValue(i),
-                plan = WeekPlan(subEvents.getValue(i)), exceptions = subExceptions.getValue(i).distinct(),
+                plan = WeekPlan(subEvents.getValue(i)),
                 kind = GroupKind.UNIT, parentId = topId
             )
         }
         val selectedGroups = selected.map { (name, members, events) ->
-            Group(newId(), name, members, plan = WeekPlan(events), kind = GroupKind.GROUP)
+            Group(newId(), name, members, plan = WeekPlan(events), kind = GroupKind.GROUP, overrides = true)
         }
         val activities = spec.activities.filter { a ->
             a.name.isNotBlank() && a.sessions.isNotEmpty() &&
@@ -230,6 +228,42 @@ internal object UnitSetup {
                 }
             }
         }
-        return UnitBuild(listOf(top) + subs + selectedGroups + activities, notes)
+        return UnitBuild(UnitOverrides.reconcile(listOf(top) + subs + selectedGroups + activities), notes)
+    }
+}
+
+/**
+ * Valittujen asukkaiden joukon korvaukset (tarkempi voittaa): joukon ([Group.overrides]) kohta
+ * korvaa jäsenen yksiköiden saman kortin samana päivänä ja viikolla. Korvaukset tallentuvat
+ * lähteellisinä poikkeuksina ([MemberException.source]) ja lasketaan aina kokonaan uudelleen,
+ * joten jäsenen poisto, uusi jäsen, kohdan muutos tai joukon poisto päivittävät ne. Ohjaajan
+ * itse tekemiin poikkeuksiin ei kosketa. Puhdas funktio.
+ */
+internal object UnitOverrides {
+    fun reconcile(groups: List<Group>): List<Group> {
+        val clean = groups.map { g ->
+            if (g.exceptions.none { it.source.isNotEmpty() }) g else g.copy(exceptions = g.exceptions.filter { it.source.isEmpty() })
+        }
+        val sources = clean.filter { it.overrides && it.kind == GroupKind.GROUP }
+        if (sources.isEmpty()) return clean
+        val added = mutableMapOf<String, MutableList<MemberException>>()
+        sources.forEach { src ->
+            src.members.forEach { m ->
+                val units = Units.groupsFor(clean, m).filter { it.kind == GroupKind.UNIT }
+                src.plan.events.filter { it.kind == EventKind.CARD }.forEach { e ->
+                    units.forEach { u ->
+                        val original = clean.first { it.id == u.id }
+                        original.plan.events.filter { b ->
+                            b.kind == EventKind.CARD && b.day == e.day && b.week == e.week && b.cardPhoto == e.cardPhoto
+                        }.forEach { b ->
+                            val exists = original.exceptions.any { it.eventId == b.id && it.memberId == m } ||
+                                added[u.id].orEmpty().any { it.eventId == b.id && it.memberId == m }
+                            if (!exists) added.getOrPut(u.id) { mutableListOf() } += MemberException(b.id, m, ExceptionKind.SKIP, source = src.id)
+                        }
+                    }
+                }
+            }
+        }
+        return clean.map { g -> added[g.id]?.let { g.copy(exceptions = g.exceptions + it) } ?: g }
     }
 }

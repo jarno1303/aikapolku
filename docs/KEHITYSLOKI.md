@@ -530,3 +530,12 @@
 - Asukkaan puhelin (`KaksiLaitettaAsukasDeviceTest`): haku verkosta, liitos, Ainon tiedot ja kuva, ei Eeron tietoja, käynnissä oleva ohjelma ei vaihdu kesken, viesti, Wi-Fi pois/takaisin (jono), poistettu liitos ei saa tietoja.
 - Koodit verrataan lokeista (sama kuusinumeroinen koodi molemmissa). Laitteiden omat tiedot talteen ja palautus (`PrefsSnapshot`, nyt yhteinen androidTest-tiedosto).
 - Asennus: virheen syy näkyviin, uusi yritys laitteen hyväksynnän jälkeen; Wi-Fi luetaan myös `cmd wifi status`ista; skriptit UTF-8 BOM:lla.
+
+## 30.11.2026 – Ohjattu aloitus kohdejoukoittain
+- Varmuuskopio ensin: haara `varmuus/ennen-kohdejoukko-20261130` (072c61b) ja zip PC:n kansioon `varmuuskopiot/`. Ei muuteta.
+- Vaihe 3 "Yhteiset kohdat": koko yksikkö (oletuksena ruokailut), sitten alayksiköiden ja valittujen asukkaiden omat kohdat. Kohta = kortti, aika arkena/viikonloppuna, viikonpäivät; alayksikölle pikavalinta "Aamiainen eri aikaan"; mikä tahansa kortti kirjastosta.
+- Tarkempi voittaa (`UnitSetup.buildWithNotes`): alayksikön korvaus siirtää yksikön kohdan muille alayksiköille (uusi asukas saa myöhemmin oikean ajan), yksikön suorille asukkaille poikkeus; valittujen asukkaiden korvaus asukaskohtaisena poikkeuksena. Tietomalli ja ajonaikainen päättely ennallaan.
+- Esikatselussa huomiot: mikä korvaa minkä, sama kortti kahdesta yhtä tarkasta joukosta, valittujen asukkaiden kohta toiminnan aikana.
+- "Kuka"-valintaan pikavalinnat Kaikki ja Koko <alayksikkö> (toiminnat, perusrutiinit, valitut asukkaat).
+- Tarkastaja: ei käännösvirheitä. Korjattu: valittujen asukkaiden korvaukset lähteellisinä poikkeuksina, jotka lasketaan uudelleen jokaisessa ryhmän muokkauksessa (`UnitOverrides`; ennen jäsenen poisto olisi jättänyt kohdan pysyvästi pois); itse lisätyn yksikön kohdan voi poistaa; kohta ilman päiviä estää etenemisen; nimettömän alayksikön joukko piiloon; `key()` kohdejoukoille. Rajoitukset kirjattu suunnitelmaan.
+- Testit: `UnitSetupTest` +12 (16 yhteensä) ja `UnitsTest` ajettu pilvessä JVM-harnessilla, kaikki OK. Käännös, Robolectric-testit ja lint PC:llä.
