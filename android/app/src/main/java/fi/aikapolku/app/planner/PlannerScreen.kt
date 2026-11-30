@@ -1,0 +1,602 @@
+package fi.aikapolku.app.planner
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TriStateCheckbox
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import fi.aikapolku.app.R
+import fi.aikapolku.app.data.Group
+import fi.aikapolku.app.data.GroupKind
+import fi.aikapolku.app.data.GroupSchedule
+import fi.aikapolku.app.data.Units
+import fi.aikapolku.app.ui.AdaptiveAlertDialog
+import fi.aikapolku.app.ui.AppColors
+import fi.aikapolku.app.ui.BackOverride
+import fi.aikapolku.app.ui.PrimaryButton
+import fi.aikapolku.app.ui.SecondaryButton
+import fi.aikapolku.app.week.GroupSession
+import fi.aikapolku.app.week.pickTime
+import java.time.LocalDate
+import java.time.temporal.IsoFields
+import java.util.UUID
+
+/*
+ * Suunnittelutila (30.11.2026, docs/SUUNNITTELUTILA.md): puu (yksiköt, asukkaat, joukot),
+ * viikko ja valitun kohdan tiedot. Leveällä ruudulla (tabletti) kolme palaa rinnakkain,
+ * kapealla (puhelin) yksi kerrallaan. Palat ovat erillisiä, jotta myöhempi tietokone- tai
+ * selainversio voi käyttää samoja ([PlannerStore] erottaa tallennuksen).
+ */
+
+/** Lähteen värit: taustan ja tekstin kontrasti ≥ 4.5:1; lähteet eroavat myös vaaleudeltaan. */
+internal object PlannerColors {
+    fun fill(kind: SourceKind): Color = when (kind) {
+        SourceKind.UNIT -> Color(0xFFE2E8F0)
+        SourceKind.SUB_UNIT -> Color(0xFFCCFBF1)
+        SourceKind.GROUP -> Color(0xFFDBEAFE)
+        SourceKind.ACTIVITY -> Color(0xFFEDE9FE)
+        SourceKind.OWN -> Color(0xFFFFEDD5)
+        SourceKind.LEAVE -> Color(0xFFF1F5F9)
+    }
+    fun ink(kind: SourceKind): Color = when (kind) {
+        SourceKind.UNIT -> Color(0xFF334155)
+        SourceKind.SUB_UNIT -> Color(0xFF115E59)
+        SourceKind.GROUP -> Color(0xFF1E3A8A)
+        SourceKind.ACTIVITY -> Color(0xFF5B21B6)
+        SourceKind.OWN -> Color(0xFF9A3412)
+        SourceKind.LEAVE -> Color(0xFF475569)
+    }
+    val Conflict = Color(0xFFB91C1C)
+}
+
+@Composable
+internal fun sourceLabel(kind: SourceKind): String = stringResource(
+    when (kind) {
+        SourceKind.UNIT -> R.string.planner_src_unit
+        SourceKind.SUB_UNIT -> R.string.planner_src_sub_unit
+        SourceKind.GROUP -> R.string.planner_src_group
+        SourceKind.ACTIVITY -> R.string.planner_src_activity
+        SourceKind.OWN -> R.string.planner_src_own
+        SourceKind.LEAVE -> R.string.planner_src_leave
+    }
+)
+
+private fun shown(time: String): String = time.replace(':', '.')
+
+private enum class PlannerPane { TREE, WEEK, DETAIL }
+
+/** Tallentamaton muutos ja sen vaikutus (näytetään ennen tallennusta). */
+private data class PendingChange(val title: String, val after: List<Group>, val impact: PlanImpact)
+
+@Composable
+internal fun PlannerScreen(store: PlannerStore? = null) {
+    val context = LocalContext.current
+    val planner = store ?: remember(context) { AndroidPlannerStore(context) }
+    var rev by remember { mutableIntStateOf(0) }
+    val groupRev = GroupSession.revision
+    val groups = remember(rev, groupRev) { planner.groups() }
+    val residents = remember(rev, groupRev) { planner.residents() }
+    val names = remember(residents) { residents.associate { it.id to it.name.ifBlank { "?" } } }
+    var selectedIds by rememberSaveable { mutableStateOf(listOf<String>()) }
+    val selected = selectedIds.filter { it in names }
+    var weekOffset by rememberSaveable { mutableIntStateOf(0) }
+    val monday = Planner.mondayOf(LocalDate.now()).plusWeeks(weekOffset.toLong())
+    var focusDay by rememberSaveable { mutableIntStateOf(LocalDate.now().dayOfWeek.value) }
+    var focusKey by rememberSaveable { mutableStateOf<String?>(null) }
+    var pane by rememberSaveable { mutableStateOf(PlannerPane.TREE) }
+    var adding by remember { mutableStateOf(false) }
+    var pending by remember { mutableStateOf<PendingChange?>(null) }
+
+    val plan = remember(groups, selected, monday, rev) {
+        Planner.week(selected, groups, planner.ownPlans(selected), monday, nameOf = planner::nameOf, leaves = planner.leaves())
+    }
+    fun weekWith(after: List<Group>) =
+        Planner.week(selected, after, planner.ownPlans(selected), monday, nameOf = planner::nameOf, leaves = planner.leaves())
+    fun propose(title: String, after: List<Group>) {
+        pending = PendingChange(title, after, Planner.impact(plan, weekWith(after)))
+    }
+
+    pending?.let { p ->
+        ImpactDialog(p, names, plan, onDismiss = { pending = null }) {
+            planner.saveGroups(p.after)
+            pending = null
+            rev++
+            GroupSession.changed()
+        }
+    }
+    if (adding) {
+        AddForSelectedDialog(groups, selected, names, onDismiss = { adding = false }) { title, after ->
+            adding = false
+            propose(title, after)
+        }
+    }
+
+    val tree: @Composable (Modifier) -> Unit = { m ->
+        TreePane(groups, residents, selected, m,
+            onSelect = { selectedIds = it; focusKey = null },
+            onAdd = { adding = true },
+            onShowWeek = { pane = PlannerPane.WEEK })
+    }
+    val week: @Composable (Modifier, Boolean) -> Unit = { m, columns ->
+        WeekPane(plan, names, columns, focusDay, focusKey, weekOffset, m,
+            onWeek = { weekOffset = it },
+            onDay = { focusDay = it },
+            onItem = { d, k -> focusDay = d; focusKey = k; pane = PlannerPane.DETAIL })
+    }
+    val detail: @Composable (Modifier) -> Unit = { m ->
+        DetailPane(plan, groups, names, focusDay, focusKey, m, onPropose = ::propose)
+    }
+
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        if (maxWidth >= 840.dp) {
+            Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                tree(Modifier.width(220.dp).fillMaxHeight())
+                week(Modifier.weight(1f).fillMaxHeight(), true)
+                detail(Modifier.width(300.dp).fillMaxHeight())
+            }
+        } else {
+            // Puhelin: yksi pala kerrallaan; takaisin-nuoli palaa edelliseen palaan.
+            val paneBack = { pane = if (pane == PlannerPane.DETAIL) PlannerPane.WEEK else PlannerPane.TREE }
+            if (pane != PlannerPane.TREE) BackOverride(paneBack)
+            androidx.activity.compose.BackHandler(enabled = pane != PlannerPane.TREE, onBack = paneBack)
+            when (pane) {
+                PlannerPane.TREE -> tree(Modifier.fillMaxSize())
+                PlannerPane.WEEK -> week(Modifier.fillMaxSize(), false)
+                PlannerPane.DETAIL -> detail(Modifier.fillMaxSize())
+            }
+        }
+    }
+}
+
+// --- Puu: yksiköt, alayksiköt, asukkaat ja joukot ---
+
+@Composable
+private fun TreePane(
+    groups: List<Group>,
+    residents: List<ResidentRef>,
+    selected: List<String>,
+    modifier: Modifier,
+    onSelect: (List<String>) -> Unit,
+    onAdd: () -> Unit,
+    onShowWeek: () -> Unit
+) {
+    val byId = residents.associateBy { it.id }
+    fun toggle(ids: List<String>, on: Boolean) =
+        onSelect(if (on) (selected + ids).distinct() else selected - ids.toSet())
+    Column(
+        modifier.background(Color.White, RoundedCornerShape(14.dp)).padding(8.dp).verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        val units = groups.filter { it.kind == GroupKind.UNIT }
+        val top = units.filter { u -> u.parentId.isBlank() || units.none { it.id == u.parentId } }
+        val inUnits = top.flatMap { Units.residents(it, groups) }.toSet()
+        if (units.isNotEmpty()) Text(stringResource(R.string.planner_units), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = AppColors.Muted, modifier = Modifier.padding(6.dp))
+        top.forEach { UnitBlock(it, 0, groups, byId, selected, ::toggle, emptySet()) }
+        val others = residents.filter { it.id !in inUnits }
+        if (others.isNotEmpty()) {
+            Text(stringResource(R.string.planner_other_residents), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = AppColors.Muted, modifier = Modifier.padding(6.dp))
+            others.forEach { r -> ResidentCheck(r.name, r.id in selected, 0) { toggle(listOf(r.id), it) } }
+        }
+        val joukot = groups.filter { it.kind == GroupKind.GROUP }
+        if (joukot.isNotEmpty()) {
+            Text(stringResource(R.string.planner_groups), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = AppColors.Muted, modifier = Modifier.padding(start = 6.dp, top = 10.dp, bottom = 2.dp))
+            joukot.forEach { g ->
+                val members = g.members.mapNotNull { byId[it]?.name }
+                val who = if (members.size <= 3) members.joinToString(", ") else stringResource(R.string.planner_n_residents, members.size)
+                Column(
+                    Modifier.fillMaxWidth().heightIn(min = 44.dp).clickable(role = Role.Button) { onSelect(g.members.filter { it in byId }) }
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                ) {
+                    Text(g.name, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                    Text(who.ifBlank { stringResource(R.string.planner_no_members) }, fontSize = 13.sp, color = AppColors.Muted)
+                }
+            }
+        }
+        Text(stringResource(R.string.planner_selected_n, selected.size), fontSize = 13.sp, color = AppColors.Muted, modifier = Modifier.padding(start = 6.dp, top = 10.dp))
+        PrimaryButton(stringResource(R.string.planner_add_for_selected), onAdd, enabled = selected.isNotEmpty(), modifier = Modifier.testTag("planner_add"))
+        SecondaryButton(stringResource(R.string.planner_show_week), onShowWeek, enabled = selected.isNotEmpty(), modifier = Modifier.fillMaxWidth())
+    }
+}
+
+/** Yksikkö, sen suorat asukkaat ja alayksiköt (sisäkkäin). Yksikön rasti valitsee kaikki sen asukkaat. */
+@Composable
+private fun UnitBlock(
+    u: Group,
+    depth: Int,
+    groups: List<Group>,
+    byId: Map<String, ResidentRef>,
+    selected: List<String>,
+    toggle: (List<String>, Boolean) -> Unit,
+    seen: Set<String>
+) {
+    if (u.id in seen) return
+    val ids = Units.residents(u, groups).filter { it in byId }
+    val state = when {
+        ids.isEmpty() || ids.none { it in selected } -> ToggleableState.Off
+        ids.all { it in selected } -> ToggleableState.On
+        else -> ToggleableState.Indeterminate
+    }
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(start = (depth * 12).dp)
+            .toggleable(value = state == ToggleableState.On, enabled = ids.isNotEmpty(), role = Role.Checkbox) { toggle(ids, it) },
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        TriStateCheckbox(state = state, onClick = null)
+        Text(u.name, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, modifier = Modifier.padding(start = 6.dp), maxLines = 2)
+    }
+    u.members.filter { it in byId }.forEach { id -> ResidentCheck(byId.getValue(id).name, id in selected, depth + 1) { toggle(listOf(id), it) } }
+    Units.children(u, groups).filter { it.kind == GroupKind.UNIT }.forEach { UnitBlock(it, depth + 1, groups, byId, selected, toggle, seen + u.id) }
+}
+
+@Composable
+private fun ResidentCheck(name: String, checked: Boolean, depth: Int, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(start = (depth * 12).dp)
+            .toggleable(value = checked, role = Role.Checkbox, onValueChange = onChange),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Checkbox(checked = checked, onCheckedChange = null)
+        Text(name.ifBlank { "?" }, fontSize = 15.sp, modifier = Modifier.padding(start = 6.dp))
+    }
+}
+
+// --- Viikko ---
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun WeekPane(
+    plan: PlanWeek,
+    names: Map<String, String>,
+    columns: Boolean,
+    focusDay: Int,
+    focusKey: String?,
+    weekOffset: Int,
+    modifier: Modifier,
+    onWeek: (Int) -> Unit,
+    onDay: (Int) -> Unit,
+    onItem: (Int, String) -> Unit
+) {
+    val dayNames = stringResource(R.string.planner_day_names).split(',')
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(
+                stringResource(R.string.planner_week_title, plan.residents.size, plan.monday.get(IsoFields.WEEK_OF_WEEK_BASED_YEAR)),
+                fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f).semantics { heading() }, maxLines = 2
+            )
+            TextButton(onClick = { onWeek(weekOffset - 1) }, modifier = Modifier.heightIn(min = 44.dp)) { Text(stringResource(R.string.planner_prev_week)) }
+            TextButton(onClick = { onWeek(weekOffset + 1) }, modifier = Modifier.heightIn(min = 44.dp)) { Text(stringResource(R.string.planner_next_week)) }
+        }
+        if (plan.residents.isEmpty()) {
+            Text(stringResource(R.string.planner_pick_residents), color = AppColors.Muted)
+            return@Column
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            listOf(SourceKind.UNIT, SourceKind.SUB_UNIT, SourceKind.GROUP, SourceKind.ACTIVITY, SourceKind.OWN).forEach { k ->
+                Text(sourceLabel(k), fontSize = 12.sp, color = PlannerColors.ink(k),
+                    modifier = Modifier.background(PlannerColors.fill(k), RoundedCornerShape(50)).padding(horizontal = 10.dp, vertical = 3.dp))
+            }
+        }
+        if (columns) {
+            Row(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                for (d in 1..7) {
+                    Column(
+                        Modifier.weight(1f).background(Color.White, RoundedCornerShape(12.dp))
+                            .then(if (d == focusDay) Modifier.border(2.dp, AppColors.Teal, RoundedCornerShape(12.dp)) else Modifier)
+                            .padding(5.dp),
+                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Text(dayNames.getOrElse(d - 1) { "$d" }, fontWeight = FontWeight.Bold, fontSize = 14.sp, modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                        plan.days[d].orEmpty().forEach { item -> ItemChip(item, plan, names, item.key == focusKey && d == focusDay, compact = true) { onItem(d, item.key) } }
+                    }
+                }
+            }
+        } else {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                for (d in 1..7) {
+                    val on = d == focusDay
+                    OutlinedButton(
+                        onClick = { onDay(d) }, modifier = Modifier.weight(1f).heightIn(min = 44.dp),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
+                        colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(
+                            containerColor = if (on) AppColors.Teal else Color.White, contentColor = if (on) Color.White else AppColors.Ink)
+                    ) { Text(dayNames.getOrElse(d - 1) { "$d" }, fontSize = 13.sp, maxLines = 1) }
+                }
+            }
+            Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                plan.days[focusDay].orEmpty().forEach { item -> ItemChip(item, plan, names, item.key == focusKey, compact = false) { onItem(focusDay, item.key) } }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ItemChip(item: PlanItem, plan: PlanWeek, names: Map<String, String>, focused: Boolean, compact: Boolean, onClick: () -> Unit) {
+    val conflict = plan.conflictsOf(item.day, item.key).isNotEmpty()
+    val who = if (item.allSelected) item.coverage
+        else if (item.residents.size <= 2) item.residents.joinToString(", ") { names[it] ?: "?" }
+        else item.coverage
+    val time = shown(item.start) + if (item.end.isNotBlank()) "–" + shown(item.end) else ""
+    Column(
+        Modifier.fillMaxWidth()
+            .background(PlannerColors.fill(item.source.kind), RoundedCornerShape(10.dp))
+            .border(
+                BorderStroke(if (conflict || focused) 2.dp else 1.dp, if (conflict) PlannerColors.Conflict else if (focused) AppColors.Teal else Color.Transparent),
+                RoundedCornerShape(10.dp)
+            )
+            .clickable(role = Role.Button, onClick = onClick)
+            .heightIn(min = 44.dp)
+            .padding(horizontal = if (compact) 6.dp else 12.dp, vertical = 5.dp)
+    ) {
+        Text(time, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = PlannerColors.ink(item.source.kind))
+        Text(item.name, fontSize = if (compact) 12.sp else 15.sp, fontWeight = FontWeight.SemiBold, color = AppColors.Ink, lineHeight = if (compact) 15.sp else 19.sp)
+        Text(sourceLabel(item.source.kind) + " · " + who, fontSize = 11.sp, color = PlannerColors.ink(item.source.kind), maxLines = 2, overflow = TextOverflow.Ellipsis)
+        if (conflict && !compact) Text(stringResource(R.string.planner_conflict_short), fontSize = 12.sp, color = PlannerColors.Conflict, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+// --- Valitun kohdan tiedot ja toiminnot ---
+
+@Composable
+private fun DetailPane(
+    plan: PlanWeek,
+    groups: List<Group>,
+    names: Map<String, String>,
+    day: Int,
+    key: String?,
+    modifier: Modifier,
+    onPropose: (String, List<Group>) -> Unit
+) {
+    val context = LocalContext.current
+    val item = key?.let { plan.item(day, it) }
+    val dayNames = stringResource(R.string.planner_day_names).split(',')
+    var skipping by remember(key) { mutableStateOf(false) }
+    var editingMembers by remember(key) { mutableStateOf(false) }
+    Column(
+        modifier.background(Color.White, RoundedCornerShape(14.dp)).padding(14.dp).verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        if (item == null) {
+            Text(stringResource(R.string.planner_pick_item), color = AppColors.Muted)
+            return@Column
+        }
+        Text(stringResource(R.string.planner_selected_item), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = AppColors.Muted)
+        Text(item.name, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.semantics { heading() })
+        val time = shown(item.start) + if (item.end.isNotBlank()) "–" + shown(item.end) else ""
+        Text("${dayNames.getOrElse(day - 1) { "" }} $time", fontSize = 15.sp)
+        val sourceName = item.source.name.ifBlank { "" }
+        Text(stringResource(R.string.planner_from, sourceLabel(item.source.kind) + if (sourceName.isNotBlank()) " $sourceName" else ""), fontSize = 15.sp)
+        Text(stringResource(R.string.planner_applies, item.residents.joinToString(", ") { names[it] ?: "?" }), fontSize = 15.sp)
+        val notFor = plan.residents.filter { it !in item.residents }
+        if (notFor.isNotEmpty()) Text(stringResource(R.string.planner_not_for, notFor.joinToString(", ") { names[it] ?: "?" }), fontSize = 15.sp, color = AppColors.Muted)
+        if (item.timesDiffer) Text(stringResource(R.string.planner_times_differ), fontSize = 13.sp, color = AppColors.Muted)
+        plan.conflictsOf(day, item.key).forEach { c ->
+            val other = plan.item(day, if (c.first == item.key) c.second else c.first)
+            Text(
+                stringResource(R.string.planner_conflict_line, names[c.residentId] ?: "?", other?.name.orEmpty(), shown(other?.start.orEmpty())),
+                fontSize = 14.sp, color = Color(0xFF991B1B),
+                modifier = Modifier.fillMaxWidth().background(Color(0xFFFEF2F2), RoundedCornerShape(10.dp)).padding(10.dp)
+            )
+        }
+        val ref = GroupSchedule.parse(item.key)
+        val group = ref?.let { (gid, _) -> groups.firstOrNull { it.id == gid } }
+        val editable = group != null && group.kind != GroupKind.ACTIVITY && group.plan.event(ref.second) != null
+        if (editable && group != null && ref != null) {
+            val (gid, eid) = ref
+            SecondaryButton(stringResource(R.string.planner_change_time), {
+                pickTime(context, item.start) { t ->
+                    if (t != item.start) onPropose(context.getString(R.string.planner_title_move, item.name, shown(t)), Planner.moveGroupEvent(groups, gid, eid, t))
+                }
+            }, modifier = Modifier.fillMaxWidth())
+            SecondaryButton(stringResource(R.string.planner_skip_for), { skipping = true }, modifier = Modifier.fillMaxWidth(), enabled = item.residents.isNotEmpty())
+            if (group.kind == GroupKind.GROUP) {
+                SecondaryButton(stringResource(R.string.planner_edit_members), { editingMembers = true }, modifier = Modifier.fillMaxWidth())
+            }
+            if (skipping) {
+                PickResidentsDialog(
+                    title = stringResource(R.string.planner_skip_title, item.name),
+                    options = item.residents, names = names, initial = emptyList(),
+                    onDismiss = { skipping = false }
+                ) { picked ->
+                    skipping = false
+                    if (picked.isNotEmpty()) {
+                        val after = picked.fold(groups) { acc, rid -> Planner.skipForResident(acc, gid, eid, rid) }
+                        onPropose(context.getString(R.string.planner_title_skip, item.name, picked.joinToString(", ") { names[it] ?: "?" }), after)
+                    }
+                }
+            }
+            if (editingMembers) {
+                PickResidentsDialog(
+                    title = stringResource(R.string.planner_members_title, group.name),
+                    options = names.keys.toList(), names = names, initial = group.members,
+                    onDismiss = { editingMembers = false }
+                ) { picked ->
+                    editingMembers = false
+                    onPropose(context.getString(R.string.planner_title_members, group.name), Planner.setMembers(groups, gid, picked))
+                }
+            }
+        } else {
+            Text(
+                stringResource(if (item.source.kind == SourceKind.OWN) R.string.planner_own_hint else R.string.planner_activity_hint),
+                fontSize = 13.sp, color = AppColors.Muted
+            )
+        }
+        // Näin asukas näkee päivän (ensimmäinen asukas, jolla kohta on).
+        item.residents.firstOrNull()?.let { rid ->
+            HorizontalDivider()
+            Text(stringResource(R.string.planner_preview, names[rid] ?: "?"), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = AppColors.Muted)
+            plan.days[day].orEmpty().filter { rid in it.residents }.forEach { i ->
+                Text("${shown(i.start)}  ${i.name}", fontSize = 14.sp, fontWeight = if (i.key == item.key) FontWeight.Bold else FontWeight.Normal)
+            }
+        }
+    }
+}
+
+@Composable
+private fun PickResidentsDialog(
+    title: String,
+    options: List<String>,
+    names: Map<String, String>,
+    initial: List<String>,
+    onDismiss: () -> Unit,
+    onDone: (List<String>) -> Unit
+) {
+    var picked by remember { mutableStateOf(initial) }
+    AdaptiveAlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                options.forEach { id ->
+                    ResidentCheck(names[id] ?: "?", id in picked, 0) { on -> picked = if (on) picked + id else picked - id }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { onDone(picked) }) { Text(stringResource(R.string.planner_next)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } }
+    )
+}
+
+/** Lisää valituille: aina nimettyyn joukkoon; samoilla jäsenillä oleva joukko ehdotetaan ensin. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun AddForSelectedDialog(
+    groups: List<Group>,
+    selected: List<String>,
+    names: Map<String, String>,
+    onDismiss: () -> Unit,
+    onPropose: (String, List<Group>) -> Unit
+) {
+    val context = LocalContext.current
+    val existing = remember(groups, selected) { Planner.groupWithMembers(groups, selected) }
+    var name by rememberSaveable { mutableStateOf("") }
+    var time by rememberSaveable { mutableStateOf("18:00") }
+    var days by rememberSaveable { mutableStateOf(listOf<Int>()) }
+    var useExisting by rememberSaveable { mutableStateOf(existing != null) }
+    var groupName by rememberSaveable { mutableStateOf("") }
+    val dayNames = stringResource(R.string.planner_day_names).split(',')
+    val ready = name.isNotBlank() && days.isNotEmpty()
+    AdaptiveAlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.planner_add_title)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(stringResource(R.string.planner_add_for, selected.joinToString(", ") { names[it] ?: "?" }), fontSize = 14.sp)
+                OutlinedTextField(value = name, onValueChange = { name = it.take(40) }, singleLine = true,
+                    label = { Text(stringResource(R.string.planner_item_name)) }, modifier = Modifier.fillMaxWidth())
+                OutlinedButton(onClick = { pickTime(context, time) { time = it } }, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Text(stringResource(R.string.planner_time, shown(time)))
+                }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    for (d in 1..7) {
+                        val on = d in days
+                        OutlinedButton(
+                            onClick = { days = if (on) days - d else days + d },
+                            modifier = Modifier.heightIn(min = 44.dp),
+                            colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(
+                                containerColor = if (on) AppColors.Teal else Color.White, contentColor = if (on) Color.White else AppColors.Ink)
+                        ) { Text(dayNames.getOrElse(d - 1) { "$d" }) }
+                    }
+                }
+                Text(stringResource(R.string.planner_group_choice), fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                if (existing != null) {
+                    Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).clickable(role = Role.RadioButton) { useExisting = true }, verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(selected = useExisting, onClick = null)
+                        Text(stringResource(R.string.planner_use_existing, existing.name), modifier = Modifier.padding(start = 6.dp))
+                    }
+                }
+                Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).clickable(role = Role.RadioButton) { useExisting = false }, verticalAlignment = Alignment.CenterVertically) {
+                    RadioButton(selected = !useExisting || existing == null, onClick = null)
+                    Text(stringResource(R.string.planner_new_group), modifier = Modifier.padding(start = 6.dp))
+                }
+                if (!useExisting || existing == null) {
+                    OutlinedTextField(value = groupName, onValueChange = { groupName = it.take(40) }, singleLine = true,
+                        label = { Text(stringResource(R.string.planner_group_name)) },
+                        placeholder = { Text(name.ifBlank { stringResource(R.string.planner_group_name_hint) }) },
+                        modifier = Modifier.fillMaxWidth())
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = ready, onClick = {
+                val targetId = if (useExisting && existing != null) existing.id else ""
+                val (after, _) = Planner.addForSelected(
+                    groups, selected, NewItem(name.trim(), "", time, days.toSet()), targetId, groupName.ifBlank { name }, { UUID.randomUUID().toString() }
+                )
+                onPropose(context.getString(R.string.planner_title_add, name.trim()), after)
+            }) { Text(stringResource(R.string.planner_next)) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } }
+    )
+}
+
+/** Vaikutus ennen tallennusta: ketä koskee, ketä ei, päällekkäisyydet. */
+@Composable
+private fun ImpactDialog(p: PendingChange, names: Map<String, String>, before: PlanWeek, onDismiss: () -> Unit, onSave: () -> Unit) {
+    fun who(ids: List<String>) = ids.joinToString(", ") { names[it] ?: "?" }
+    val dayNames = stringResource(R.string.planner_day_names).split(',')
+    AdaptiveAlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(p.title) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()).testTag("planner_impact"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(stringResource(R.string.planner_impact_applies, who(p.impact.affected).ifBlank { "–" }), fontSize = 15.sp)
+                if (p.impact.unaffected.isNotEmpty()) Text(stringResource(R.string.planner_impact_not, who(p.impact.unaffected)), fontSize = 15.sp, color = AppColors.Muted)
+                p.impact.conflictsRemoved.forEach { c ->
+                    Text(stringResource(R.string.planner_impact_removed, names[c.residentId] ?: "?", dayNames.getOrElse(c.day - 1) { "" }),
+                        fontSize = 14.sp, color = Color(0xFF14532D), modifier = Modifier.fillMaxWidth().background(Color(0xFFF0FDF4), RoundedCornerShape(10.dp)).padding(10.dp))
+                }
+                p.impact.conflictsAdded.forEach { c ->
+                    Text(stringResource(R.string.planner_impact_added, names[c.residentId] ?: "?", dayNames.getOrElse(c.day - 1) { "" }),
+                        fontSize = 14.sp, color = Color(0xFF991B1B), modifier = Modifier.fillMaxWidth().background(Color(0xFFFEF2F2), RoundedCornerShape(10.dp)).padding(10.dp))
+                }
+                if (p.impact.affected.isEmpty()) Text(stringResource(R.string.planner_impact_none), fontSize = 14.sp, color = AppColors.Muted)
+            }
+        },
+        confirmButton = { TextButton(onClick = onSave) { Text(stringResource(R.string.planner_save)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } }
+    )
+}

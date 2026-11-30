@@ -131,14 +131,14 @@ internal object Planner {
 
     /**
      * Valittujen asukkaiden viikko. [days] = asukkaan päivän laskija (oletus: [ClientDay] ilman
-     * poissaoloja ja päivämuutoksia, eli viikkorunko). [nameOf] = näytettävä nimi (päiväohjelman nimi).
+     * poissaoloja ja päivämuutoksia, eli viikkorunko). [nameOf] = näytettävä nimi asukkaalle (päiväohjelman nimi).
      */
     fun week(
         residents: List<String>,
         all: List<Group>,
         ownPlans: Map<String, WeekPlan>,
         monday: LocalDate,
-        nameOf: (WeekEvent) -> String = { it.cardName },
+        nameOf: (residentId: String, event: WeekEvent) -> String = { _, e -> e.cardName },
         leaves: List<Leave> = emptyList(),
         days: (String) -> ClientDay = { id ->
             ClientDay(ownPlans[id] ?: WeekPlan(), Units.groupsFor(all, id), id, leaves = leaves.filter { it.memberId == id })
@@ -159,7 +159,7 @@ internal object Planner {
                 val prev = merged[key]
                 merged[key] = if (prev == null) {
                     PlanItem(
-                        key = key, day = d, start = e.time, end = e.until, name = nameOf(e), cardPhoto = e.cardPhoto,
+                        key = key, day = d, start = e.time, end = e.until, name = nameOf(rid, e), cardPhoto = e.cardPhoto,
                         kind = e.kind, source = sourceOf(e.id, all), residents = listOf(rid), selected = selected.size
                     )
                 } else prev.copy(residents = prev.residents + rid, timesDiffer = prev.timesDiffer || prev.start != e.time || prev.end != e.until)

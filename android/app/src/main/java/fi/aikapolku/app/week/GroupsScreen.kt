@@ -68,7 +68,7 @@ import java.util.UUID
  * heti kaikkien jäsenten päivässä. Asiakkaan poikkeukset tehdään asiakkaan viikossa.
  */
 @Composable
-internal fun GroupsScreen(canEdit: Boolean) {
+internal fun GroupsScreen(canEdit: Boolean, onPlanner: () -> Unit = {}) {
     val context = LocalContext.current
     val app = context.applicationContext
     val store = remember(context) { GroupStore(app) }
@@ -173,6 +173,7 @@ internal fun GroupsScreen(canEdit: Boolean) {
 
     Text(stringResource(R.string.groups_info), fontSize = 15.sp, color = AppColors.Muted)
     if (canEdit) PrimaryButton(stringResource(R.string.wizard_open), { wizard = true })
+    if (canEdit && groups.isNotEmpty()) fi.aikapolku.app.ui.SecondaryButton(stringResource(R.string.planner_open), onPlanner, modifier = Modifier.fillMaxWidth())
     // Laitteen rajaus alayksikköön: ohjaaja näkee vain valitun yksikön asukkaat (ei tietosuojaraja).
     val units = groups.filter { it.kind == GroupKind.UNIT }
     if (canEdit && units.size > 1) {
