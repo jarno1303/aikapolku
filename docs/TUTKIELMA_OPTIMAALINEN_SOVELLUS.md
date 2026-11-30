@@ -194,7 +194,7 @@ Ei: valintaa joka kohtaan · rangaistusta "en halua" -viestistä · kieltäytymi
 | B3 | Muutostyypit: ihminen vaihtuu, paikka vaihtuu | Ehdotettu |
 | B4 | Kuva/teksti-taso ja aistikuorma-asetus profiiliin | Ehdotettu |
 | B5 | Huominen-näkymä asiakkaalle | Ehdotettu |
-| B6 | **Oikeudet ja päätökset -kortti** asiakkaan profiiliin (luku 12): kuka päättää tietojen jakamisesta, mitä asiakas saa tehdä itse, mikä säilyy aina asiakkaalla, viimeisin tarkistus. Kysytään myös ohjatussa aloituksessa (G6). Edellytys C7:n kotiverkkovaihtoehdolle | Ehdotettu |
+| B6 | **Oikeudet ja päätökset -kortti** asiakkaan profiiliin (luku 12): kuka päättää tietojen jakamisesta, mitä asiakas saa tehdä itse, mikä säilyy aina asiakkaalla, viimeisin tarkistus. Kysytään myös ohjatussa aloituksessa (G6). Edellytys C7:n kotiverkkovaihtoehdolle | Toteutettu 30.11.2026 (asukaskierros ja asukkaan asetukset), odottaa puhelintestiä |
 
 ### C. Myöhemmin
 
@@ -250,7 +250,7 @@ Arvioitu 14.11.2026 kaikki 38 valmista kuvaa (`res/drawable-nodpi`).
 | G3 | Vilkkaiden kohtauskuvien yksinkertaistus (esim. ryhmätilanne, puhekuplat) | Vähemmän tulkittavaa | C | Ehdotettu |
 | G4 | Uudet kuvat: lisäaika, "pysyy samana" -merkki, ihminen vaihtuu, valinta, jatka myöhemmin | Tarvitaan A1–A3:lle ja B1–B3:lle | A (toimintojen mukana) | Osittain: lisäajan viestikuva tehty (A2) |
 | G5 | Asiakkaan omat symbolit: käyttöönotto-ohjeeseen "käytä samoja kuvia kuin muualla arjessa"; symbolipankit vain lisenssitarkistuksen jälkeen (monet ei-kaupallisia); nykyisten kuvien käyttöoikeudet dokumentoidaan ennen myyntiä | Johdonmukaisuus ja juridinen varmuus | A (ohje A7:n mukana), B (pankit) | Ehdotettu |
-| G6 | Ohjattu aloitus ohjaajalle: 5 kysymystä asiakkaasta (ikä, lukutaito, aistiherkkyys, muutosten ennakointi, omatoimisuus) → asetukset valmiiksi; lisäksi Oikeudet ja päätökset -kortin kysymykset (B6) | Ohjaajan puolella on paljon valintoja | A | Osittain: ohjattu aloitus yksikölle (yksiköt, asukkaat, yhteiset asetukset, perusrutiinit, kopiointi) tehty 15.–16.11.; B6:n kysymykset puuttuvat |
+| G6 | Ohjattu aloitus ohjaajalle: 5 kysymystä asiakkaasta (ikä, lukutaito, aistiherkkyys, muutosten ennakointi, omatoimisuus) → asetukset valmiiksi; lisäksi Oikeudet ja päätökset -kortin kysymykset (B6) | Ohjaajan puolella on paljon valintoja | A | Osittain: ohjattu aloitus yksikölle (yksiköt, asukkaat, yhteiset asetukset, perusrutiinit, kopiointi) tehty 15.–16.11.; asukaskierros (omat menot, kuvat ja äänet, mieluisat, kuormitus ehdotuksineen, muutosten oletus, B6) 30.11.2026 |
 
 **Järjestys:** toimintojen aukot (A) ensin, kuvamuutokset kohdennetusti pilottia varten, laaja UI/UX-viilaus vasta pilotin palautteen jälkeen.
 
@@ -309,6 +309,8 @@ Kirjaa tähän jokainen suunnan tarkennus: päivämäärä, tunniste, päätös,
 
 | Päivä | ID | Päätös | Perustelu |
 | --- | --- | --- | --- |
+| 30.11.2026 | G6, B6 | Asukaskierros: kuormitus valmiina vaihtoehtoina, jotka tuovat ehdotetut asetukset ohjaajan vahvistettaviksi, sekä "Muu"-vapaa teksti rajattuna (tilanne ei diagnoosi, 150 merkkiä, vain ohjaajille); B6-kortti asukkaan asetuksiin muutoslokilla ja tarkistusmuistutuksella | Kuormitustieto hyödyllinen vasta kun se muuttaa näkymää; ohjaaja päättää, ehdotukset yleistä tietoa eivät yksilön tuntemusta |
+| 30.11.2026 | G6 | Ohjattu aloitus kohdejoukoittain (yksikkö → alayksiköt → valitut asukkaat, tarkempi voittaa) ja yksikön poisto valinnoin ja vahvistuksin | Sama asia kerrotaan kerran; poisto ei saa viedä asukkaan tietoja vahingossa |
 | 24.11.2026 | P9 | Tietoturvakorjaukset: vastaanotto hyväksyy vain lähiverkon yhteydet (ei mobiilidataa eikä internetiä), viestirivien kokoraja, salaisuuksia (laiteavaimet, varmuuskopion salasana) ei koskaan tallenneta salaamatta – jos salaus epäonnistuu, pariliitos tai käyttöönotto epäonnistuu näkyvästi. P9:n kuvaus korjattu: verkko-oikeus on käytössä lähiverkon siirtoa varten | Siirto toi verkko-oikeuden; lupaus "ei internetiä" pitää paikkansa vain, kun vastaanotto on rajattu lähiverkkoon |
 | 24.11.2026 | – | Uusia ominaisuuksia ei lisätä ennen puhelintestejä, kahden laitteen siirtotestiä ja yhdistämistä päähaaraan | 14.–16.11. tehty paljon; mitään ei ole vielä kuitattu puhelimella |
 | 16.11.2026 | A5, Y7 | Paikan laite: jokaisella paikalla (koti, päivätoiminta, työpaja) voi olla oma laite; asukkaan puhelin hakee vain omat tietonsa sen paikan laitteelta, jonka verkossa on. Pilotissa paikallinen malli, suunnittelu ja muokkaus paikan laitteella; EU-pilvi harkitaan pilotin jälkeen | Tieto pysyy talossa; ohjaajan puhelin palvelimena on hauras |

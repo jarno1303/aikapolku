@@ -32,7 +32,9 @@ Kaikki työ on yhdessä ketjussa; uusin haara sisältää kaikki aiemmat (muutos
 
 | Haara | Sisältö | Tila |
 |---|---|---|
-| `claude/aikapolku-yksikon-poisto-2026-11-30` | **Uusin.** Kohdejoukkohaara + yksikön poisto valinnoin ja vahvistuksin | **Käännös ja puhelintesti PC:llä ajamatta** |
+| `claude/aikapolku-asukaskierros-2026-11-30` | **Uusin.** Yksikön poisto + asukaskierros ja B6-kortti | **Käännös ja puhelintesti PC:llä ajamatta** |
+| `varmuus/ennen-asukaskierros-20261130` | Pysyvä varmuuskopio (7fb0316), zip PC:n `varmuuskopiot/` | – |
+| `claude/aikapolku-yksikon-poisto-2026-11-30` | Edellinen. Täysi tarkistus OK 30.11. (526 testiä, lint 0). Kohdejoukkohaara + yksikön poisto valinnoin ja vahvistuksin | **Käännös ja puhelintesti PC:llä ajamatta** |
 | `varmuus/ennen-yksikon-poisto-20261130` | Pysyvä varmuuskopio (c0a973a), zip PC:n `varmuuskopiot/` | – |
 | `claude/aikapolku-kohdejoukko-2026-11-30` | Edellinen. Yksikkömallihaara + ohjattu aloitus kohdejoukoittain (`docs/KOHDEJOUKKO_SUUNNITELMA.md`) | Täysi tarkistus OK 30.11. (3757324): käännös, 517 yksikkötestiä, lint 0 virhettä. Tarkastaja käynyt läpi. **Puhelintesti kuittaamatta** |
 | `varmuus/ennen-kohdejoukko-20261130` | **Pysyvä varmuuskopio, ei muuteta** (072c61b = yksikkömallihaaran tila 24.11.). Lisäksi zip PC:n kansiossa `varmuuskopiot/` | – |
@@ -83,6 +85,20 @@ Valmistelu: ohjatulla aloituksella yksikkö "Poistotesti", alayksiköt A ja B, a
 7b. Asukas kahdessa yksikössä: liitä B1 myös yksikköön A (Yksiköt ja ryhmät → A → muokkaa jäseniä), poista B asukkaineen → B1 näkyy kohdassa "Säilyvät, koska kuuluvat myös toiseen yksikköön" eikä poistu.
 8. Jos automaattinen varmuuskopio on käytössä: "Ota varmuuskopio nyt" päivittää ajan. Jos ei: ohje asetuksista.
 9. Tavallisen ryhmän (ei yksikkö) poisto toimii kuten ennen (⋮ → Poista ryhmä).
+
+### Asukaskierros ja B6 (30.11.) – ohjaajan rooli
+
+1. Luo yksikkö ohjatusti (yksi alayksikkö, asukkaat Aino ja Eero) → tallennuksen jälkeen ikkuna "Asukaskierros": valitse Aino.
+2. Kysymys 1 Omat menot: lisää kohta (esim. Musiikki), päiväksi ti klo 14, Muistutus päälle → Seuraava. Ainon viikossa tiistaina Musiikki 14.00 muistutuksella.
+3. Kysymys 2: valitse Omat kuvat (ohjeteksti näkyy); Äänitä → Lopeta ja tallenna → Kuuntele toimii.
+4. Kysymys 3: lisää kaksi mieluisaa korttia. Myöhemmin Ensin–Sitten → Sitten-kortin valinta: "Mieluisat" ylimpänä.
+5. Kysymys 4: valitse Äänet ja Liika tietoa kerralla → Ehdotetut asetukset näkyvät (nykyinen arvo ja syy). Poista yksi rasti → Ota valitut käyttöön → "otettu käyttöön ✓". Kirjoita Muu-kenttään yli 150 merkkiä → katkeaa.
+6. Kysymys 5: Edellisenä iltana → Seuraava. Uusi muutos Ainolle: näkymisaika oletuksena "edellisenä iltana".
+7. Kysymys 6: valitse Laillinen edustaja → Seuraava ei toimi ennen rastia "Määräys tarkistettu". Kirjoita nimikirjaimet → Merkitse tarkistetuksi.
+8. Tallenna ja jatka myöhemmin kysymyksessä 6 → etusivulla "Asukaskierros kesken: Aino" → Avaa → jatkuu kysymyksestä 6.
+9. Yhteenveto → Valmis. Asetukset → Asukkaan omat asiat: "Asukaskierros tehty", Oikeudet ja päätökset -ikkunassa Muutokset-loki.
+10. Asukkaana (testitila): asukas ei näe Muu-tekstiä eikä korttia missään.
+11. Vaakatila: kysymykset luettavia ja painikkeet sormen kokoisia.
 
 ### Kahden laitteen siirtotesti (A5)
 

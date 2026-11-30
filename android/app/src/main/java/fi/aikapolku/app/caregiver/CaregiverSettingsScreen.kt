@@ -54,6 +54,9 @@ internal fun CaregiverSettingsScreen() {
         fi.aikapolku.app.settings.SupportLevelSettings()
     }
     CopySettingsToOthers()
+    SettingsSection(stringResource(R.string.resident_section_title), stringResource(R.string.resident_section_info), Icons.Rounded.Build) {
+        ResidentSection()
+    }
 
     SettingsHeading(stringResource(R.string.settings_device_title), stringResource(R.string.settings_device_info))
     SettingsSection(stringResource(R.string.ohjaajan_lukitus), stringResource(R.string.settings_lock_info), Icons.Rounded.Lock) {
@@ -85,6 +88,33 @@ internal fun CaregiverSettingsScreen() {
     SettingsSection(stringResource(R.string.usage_title), stringResource(R.string.usage_section_info), Icons.Rounded.Notifications) {
         fi.aikapolku.app.settings.UsageSettings()
     }
+}
+
+/** Asukaskierros ja Oikeudet ja päätökset -kortti valitulle asiakkaalle (30.11.2026). */
+@Composable
+private fun ResidentSection() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val app = context.applicationContext
+    val id = remember(fi.aikapolku.app.profiles.ProfileSession.revision) { fi.aikapolku.app.data.ProfileStore.currentId(app) }
+    var rightsOpen by remember { mutableStateOf(false) }
+    val info = remember(id, rightsOpen) { fi.aikapolku.app.data.ResidentInfoStore(app, id).load() }
+    Text(
+        when {
+            info.roundDone -> stringResource(R.string.resident_round_done)
+            info.roundStarted -> stringResource(R.string.resident_round_started, info.roundStep + 1, fi.aikapolku.app.data.ResidentRound.STEPS)
+            else -> stringResource(R.string.resident_round_not_started)
+        },
+        fontSize = 15.sp
+    )
+    PrimaryButton(
+        stringResource(if (info.roundStarted && !info.roundDone) R.string.resident_round_continue else R.string.resident_round_open),
+        { fi.aikapolku.app.week.ResidentRoundSession.open(id) }
+    )
+    if (info.stressNote.isNotBlank()) {
+        Text(stringResource(R.string.resident_stress_note, info.stressNote), fontSize = 14.sp, color = AppColors.Muted)
+    }
+    SecondaryButton(stringResource(R.string.rights_title), { rightsOpen = true }, modifier = Modifier.fillMaxWidth())
+    if (rightsOpen) fi.aikapolku.app.week.RightsCardDialog(id) { rightsOpen = false }
 }
 
 /** Ohjaajan lukitus (PIN) ja vinkki näytön kiinnityksestä. */

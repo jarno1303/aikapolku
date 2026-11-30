@@ -94,6 +94,16 @@ internal object UnitSetup {
         MealSpec("evening_snack", name("evening_snack"), "20:00", "20:00")
     )
 
+    /** Asukaskierros: asukkaan omat kohdat viikko-ohjelmaan (uudet tunnukset [newId]illä). */
+    fun ownEvents(items: List<MealSpec>, newId: () -> String): List<WeekEvent> = items.flatMap { m ->
+        fun event(d: Int, t: String) = WeekEvent(
+            newId(), d, WeekSchedule.WEEK_A, t, EventKind.CARD, cardName = m.name, cardPhoto = m.cardPhoto,
+            notify = m.notifyBefore != null, notifyBefore = m.notifyBefore ?: 0
+        )
+        WEEKDAYS.filter { it in m.days }.mapNotNull { d -> m.weekday?.let { t -> event(d, t) } } +
+            WEEKEND.filter { it in m.days }.mapNotNull { d -> m.weekend?.let { t -> event(d, t) } }
+    }
+
     /** Rakentaa ryhmät: ylin yksikkö (ruokailut), alayksiköt (asukkaat) ja toiminnat. */
     fun build(spec: UnitSpec, newId: () -> String): List<Group> = buildWithNotes(spec, newId).groups
 

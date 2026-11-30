@@ -212,6 +212,32 @@ private fun CaregiverHome(
             }
         }
     }
+    // Asukaskierros kesken tai oikeuksien tarkistus myöhässä (30.11.2026).
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val reminders = remember(fi.aikapolku.app.profiles.ProfileSession.revision, fi.aikapolku.app.week.GroupSession.revision) {
+        fi.aikapolku.app.week.roundReminders(context)
+    }
+    reminders.forEach { r ->
+        androidx.compose.material3.Surface(
+            color = AppColors.ChangeSoft,
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(Modifier.padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    stringResource(
+                        if (r.roundPending) R.string.home_round_pending else R.string.home_rights_due,
+                        r.name.ifBlank { stringResource(R.string.profile_unnamed) }
+                    ),
+                    fontSize = 15.sp, color = AppColors.Ink, modifier = Modifier.weight(1f)
+                )
+                androidx.compose.material3.TextButton(
+                    onClick = { fi.aikapolku.app.week.ResidentRoundSession.open(r.profileId, if (r.roundPending) null else fi.aikapolku.app.data.ResidentRound.RIGHTS_STEP) },
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) { Text(stringResource(R.string.home_round_open), fontWeight = FontWeight.Bold) }
+            }
+        }
+    }
     CaregiverDayList(
         onOpenProgram = onOpenProgram,
         onOpenCard = onOpenCard,

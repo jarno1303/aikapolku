@@ -122,6 +122,20 @@ internal fun CardLibraryDialog(
                         modifier = Modifier.fillMaxWidth()
                     )
 
+                    // Asukkaan mieluisat asiat (asukaskierros) ensimmäisinä.
+                    val favorites = remember { fi.aikapolku.app.data.ResidentInfoStore(context.applicationContext).load().favorites }
+                    if (favorites.isNotEmpty()) {
+                        Text(stringResource(R.string.favorites_title), fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                        favorites.forEach { f ->
+                            androidx.compose.material3.OutlinedButton(
+                                onClick = { onSelect(CardItem("", f.name, "", f.photo)) },
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                            ) {
+                                fi.aikapolku.app.cards.CardPhoto(f.name, f.photo, Modifier.size(32.dp), showCategory = false)
+                                Text(f.name, modifier = Modifier.padding(start = 8.dp).weight(1f))
+                            }
+                        }
+                    }
                     if (cards.isEmpty()) {
                         Text(
                             stringResource(R.string.ei_viela_tallennettuja_kortteja_luo),

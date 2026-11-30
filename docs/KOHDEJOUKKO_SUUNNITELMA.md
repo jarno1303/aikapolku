@@ -30,10 +30,15 @@ Tavoite: ohjaaja mallintaa yksikön ja asukkaiden arjen mahdollisimman vähäll�
 - Jos yksikköön lisätään myöhemmin asukas suoraan (ei alayksikköön), hän ei saa siirrettyä kohtaa. Suositus: kun alayksiköt on tehty, kaikki asukkaat alayksiköihin.
 - Yksikön suorille asukkaille tehty alayksikön korvaus on kiinteä poikkeus (ei lähdettä).
 
+## Asukaskierros (tehty 30.11.2026)
+
+Ohjatun aloituksen jälkeen tai asukkaan asetuksista, asukas kerrallaan, yksi kysymys kerrallaan, jatkettavissa:
+1. Omat menot (+ muistutus) 2. Kuvat ja äänet (valmiit/omat, oma ennakkovaroitusäänite) 3. Mieluisat asiat (näkyvät ensimmäisinä korttivalinnassa) 4. Mikä kuormittaa: valmiit vaihtoehdot → ehdotetut asetukset, ohjaaja vahvistaa; "Muu" vapaa teksti (tilanne, ei diagnoosi, 150 merkkiä, vain ohjaajille) 5. Miten muutoksista kerrotaan (asukkaan oletus) 6. Oikeudet ja päätökset (B6) 7. Yhteenveto.
+Etusivulla muistutus keskeneräisestä kierroksesta ja myöhässä olevasta oikeuksien tarkistuksesta.
+
 ## Myöhemmin (ei tässä vaiheessa)
 
-- Asukaskohtainen kysymyskierros (omat menot, muistutukset, muutoksista kertominen, kuka päättää) ohjatun aloituksen lopuksi tai erikseen asukas kerrallaan.
-- Kesken jättäminen ja jatkaminen.
+- Kesken jättäminen ja jatkaminen myös yksikön ohjatussa aloituksessa.
 - Sama kysymysrunko verkkoportaaliin, jos pilvestä päätetään.
 
 ## Varmuuskopio

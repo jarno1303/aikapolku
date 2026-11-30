@@ -34,7 +34,9 @@ internal object ProfileScope {
     const val OWN_STATE = "aikapolku_own_state_v1"
     /** Käytön seuranta (pilotti): nimettömät päiväkohtaiset laskurit; ei viedä varmuuskopioon. */
     const val USAGE = "aikapolku_usage_counts_v1"
-    val SCOPED = listOf(PROGRAMS, CARDS, RUN_PREFS, PROGRESS, TIMER_PREFS, WEEK, ACKS, CHANGES, WAIT, OWN_STATE, USAGE)
+    /** Asukaskierros ja Oikeudet ja päätökset -kortti (vain ohjaajille, ei siirry asukkaan puhelimeen). */
+    const val RESIDENT = "aikapolku_resident_v1"
+    val SCOPED = listOf(PROGRAMS, CARDS, RUN_PREFS, PROGRESS, TIMER_PREFS, WEEK, ACKS, CHANGES, WAIT, OWN_STATE, USAGE, RESIDENT)
 
     fun prefsName(base: String, profileId: String): String =
         if (profileId == DEFAULT_ID) base else "${base}__$profileId"

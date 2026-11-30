@@ -17,6 +17,8 @@ Versio 1.0 · 15.11.2026 · Laadittu sovelluksen koodin perusteella. Tämä ei o
 | Käytön seuranta (lukumäärät) | Laite, asiakaskohtaisesti | 180 päivää, oletuksena pois | CSV tunnuksin (A1, A2 …) |
 | Laiteliitosten avaimet | Sovellustallennus | Kunnes liitos poistetaan | Ei vientiä |
 | Ohjaajan PIN-koodi | Suolattu tiiviste | Kunnes vaihdetaan | Ei vientiä |
+| Asukaskierros: kuormittavat tekijät (valinnat), "Muu"-tilannekuvaus (vapaa teksti, enintään 150 merkkiä), mieluisat kortit | Sovellustallennus, asiakaskohtaisesti (`aikapolku_resident_v1`); vain ohjaajan näkymissä, ei siirry asukkaan puhelimeen | Kunnes asukas poistetaan | Salattu laitteen varmuuskopio ja asukkaan vienti (salasana pakollinen) |
+| Oikeudet ja päätökset (B6): päättäjä, edustajan määräys tarkistettu (kyllä/ei), tarkistus (pvm, nimikirjaimet), muutosloki | Sama | Kunnes asukas poistetaan; loki enintään 50 merkintää | Sama |
 
 ## 2. Kunnossa
 
@@ -66,3 +68,8 @@ Versio 1.0 · 15.11.2026 · Laadittu sovelluksen koodin perusteella. Tämä ei o
 - **Laiteohje:** näytön lukitus, PIN, kadonneen laitteen toimintamalli, vientitiedostojen säilytyspaikka.
 - **Rajaus käyttöehdoissa:** avustava työväline, ei asiakastietojärjestelmä, ei lääkityksen hallintaa.
 - **Säilytys ja poisto:** asiakkuuden päättyessä asiakas poistetaan sovelluksesta; seurannan koosteet säilytetään pilotin arvioinnin ajan.
+
+## 3d. Lisätty 30.11.2026
+- Asukaskierroksen vapaa teksti ("Muu kuormittava tilanne"): ohje kenttään "kuvaa tilanne, ei diagnooseja tai terveystietoja", enintään 150 merkkiä, näkyy vain ohjaajille, ei siirry asukkaan puhelimeen. Yksikön tietosuojavastaava arvioi, riittääkö ohje; vaihtoehto on poistaa kenttä pilottilaitteilta.
+- B6-kortti: ei asiakirjoja, diagnooseja eikä perusteluja; vain päätös, päättäjä ja tarkistus. Jokainen muutos kirjataan (milloin, nimikirjaimet).
+

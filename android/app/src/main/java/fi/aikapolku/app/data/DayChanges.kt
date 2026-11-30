@@ -258,6 +258,11 @@ internal class ChangeStore(context: Context, profileId: String = ProfileStore.cu
 
     /** Edellisen muutoksen valinnat ovat valmiina seuraavassa (saman asiakkaan ohjaajalle). */
     val lastReveal: ChangeReveal get() = ChangeReveal.from(prefs.getString(KEY_LAST_REVEAL, null))
+
+    /** Asukaskierros: miten muutoksista kerrotaan tälle asukkaalle (uuden muutoksen oletus). */
+    fun setDefaultReveal(reveal: ChangeReveal) {
+        prefs.edit().putString(KEY_LAST_REVEAL, reveal.key).commit()
+    }
     val lastShowOriginal: Boolean get() = prefs.getBoolean(KEY_LAST_SHOW_ORIGINAL, true)
 
     companion object {

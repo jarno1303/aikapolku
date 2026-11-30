@@ -63,7 +63,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** Sovelluksen näkymät. */
-internal enum class AppPage { HOME, TIMER, FIRST_THEN, PROGRAMS, CAREGIVER, MANUAL, LAST, DONE, EVENT_CARD, DAY, CHANGE, QUICK_CHANGE, FLOW_CHANGE, GROUPS, WEEK, CHOICE }
+internal enum class AppPage { HOME, TIMER, FIRST_THEN, PROGRAMS, CAREGIVER, MANUAL, LAST, DONE, EVENT_CARD, DAY, CHANGE, QUICK_CHANGE, FLOW_CHANGE, GROUPS, WEEK, CHOICE, RESIDENT_ROUND }
 
 /** Sovelluksen navigointi ja Ensin–Sitten-kulun yhteinen tila. */
 @Composable
@@ -252,6 +252,15 @@ internal fun AikaPolkuApp() {
     val titleOverride = remember { mutableStateOf<String?>(null) }
     val backOverride = remember { mutableStateOf<(() -> Unit)?>(null) }
     val topBarAction = remember { mutableStateOf<(@Composable () -> Unit)?>(null) }
+    // Asukaskierros avataan mistä tahansa (ohjatun aloituksen jälkeen, asetuksista, etusivulta).
+    var roundReturn by rememberSaveable { mutableStateOf(AppPage.HOME) }
+    val roundRequest = fi.aikapolku.app.week.ResidentRoundSession.profileId
+    LaunchedEffect(roundRequest) {
+        if (roundRequest != null && page != AppPage.RESIDENT_ROUND) {
+            roundReturn = page
+            page = AppPage.RESIDENT_ROUND
+        }
+    }
     LaunchedEffect(page) {
         titleOverride.value = null
         backOverride.value = null
@@ -282,6 +291,7 @@ internal fun AikaPolkuApp() {
                         AppPage.FLOW_CHANGE -> stringResource(R.string.change_title)
                         AppPage.GROUPS -> stringResource(R.string.groups_title)
                         AppPage.WEEK -> stringResource(R.string.home_week)
+                        AppPage.RESIDENT_ROUND -> stringResource(R.string.round_title)
                         AppPage.HOME -> ""
                     },
                     onBack = { (backOverride.value ?: goBack)() },
@@ -524,6 +534,18 @@ internal fun AikaPolkuApp() {
                 )
 
                 AppPage.CAREGIVER -> CaregiverSettingsScreen()
+
+                AppPage.RESIDENT_ROUND -> {
+                    val id = fi.aikapolku.app.week.ResidentRoundSession.profileId
+                    if (id == null || !caregiver.isCaregiver) {
+                        LaunchedEffect(Unit) { page = roundReturn }
+                    } else {
+                        fi.aikapolku.app.week.ResidentRoundScreen(id) {
+                            fi.aikapolku.app.week.ResidentRoundSession.close()
+                            page = roundReturn
+                        }
+                    }
+                }
 
                 AppPage.GROUPS -> fi.aikapolku.app.week.GroupsScreen(canEdit = caregiver.allows(AppAction.EDIT_PROGRAMS))
 

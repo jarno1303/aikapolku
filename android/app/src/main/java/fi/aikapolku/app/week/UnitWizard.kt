@@ -102,7 +102,7 @@ private data class WizardActivity(
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun UnitWizard(onDone: () -> Unit, onCancel: () -> Unit) {
+internal fun UnitWizard(onDone: (List<String>) -> Unit, onCancel: () -> Unit) {
     val context = LocalContext.current
     val app = context.applicationContext
     val existing = remember { ProfileStore.list(app) }
@@ -546,7 +546,8 @@ internal fun UnitWizard(onDone: () -> Unit, onCancel: () -> Unit) {
                 EventReminders.reschedule(app)
                 GroupSession.changed()
                 fi.aikapolku.app.profiles.ProfileSession.changed()
-                onDone()
+                // Uudet ja valitut asukkaat asukaskierrosta varten.
+                onDone(residents.map { ids.getValue(it.key) })
             }, modifier = Modifier.weight(1f))
         }
     }
@@ -569,7 +570,7 @@ private fun RoundCard(title: String, content: @Composable () -> Unit) {
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ItemEditor(item: MealSpec, onChange: (MealSpec) -> Unit, onRemove: (() -> Unit)?) {
+internal fun ItemEditor(item: MealSpec, onChange: (MealSpec) -> Unit, onRemove: (() -> Unit)?, showNotify: Boolean = false) {
     val context = LocalContext.current
     val on = item.weekday != null || item.weekend != null
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -614,13 +615,20 @@ private fun ItemEditor(item: MealSpec, onChange: (MealSpec) -> Unit, onRemove: (
                 }
             }
             if (item.days.isEmpty()) Text(stringResource(R.string.wizard_item_no_days), color = AppColors.Change, fontSize = 13.sp)
+            // Asukaskierros: kohdan oma muistutus (10 min ennen).
+            if (showNotify) {
+                Row(modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(R.string.round_item_notify), fontSize = 15.sp, modifier = Modifier.weight(1f))
+                    Switch(checked = item.notifyBefore != null, onCheckedChange = { onChange(item.copy(notifyBefore = if (it) 10 else null)) })
+                }
+            }
         }
     }
 }
 
 /** "Lisää kohta": kortti valitaan kirjastosta (omat ja valmiit), ajat ja päivät sen jälkeen. */
 @Composable
-private fun AddItemButton(onAdd: (MealSpec) -> Unit) {
+internal fun AddItemButton(onAdd: (MealSpec) -> Unit) {
     var open by remember { mutableStateOf(false) }
     SecondaryButton("+ " + stringResource(R.string.wizard_add_item), { open = true }, modifier = Modifier.fillMaxWidth())
     if (open) {

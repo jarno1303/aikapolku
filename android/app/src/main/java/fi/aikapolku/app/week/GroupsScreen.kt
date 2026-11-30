@@ -77,6 +77,14 @@ internal fun GroupsScreen(canEdit: Boolean) {
     var openId by rememberSaveable { mutableStateOf<String?>(null) }
     var creating by remember { mutableStateOf(false) }
     var wizard by rememberSaveable { mutableStateOf(false) }
+    // Yksikön tallennuksen jälkeen: tarjotaan asukaskierrosta (asukas kerrallaan).
+    var roundOffer by remember { mutableStateOf<List<String>>(emptyList()) }
+    if (roundOffer.isNotEmpty()) {
+        RoundOfferDialog(roundOffer, profiles, onDismiss = { roundOffer = emptyList() }) { id ->
+            roundOffer = emptyList()
+            ResidentRoundSession.open(id)
+        }
+    }
 
     fun save(group: Group) {
         // Poistettujen kohtien poikkeukset pois.
@@ -90,9 +98,10 @@ internal fun GroupsScreen(canEdit: Boolean) {
     // Ohjattu aloitus (V4): koko yksikkö kerralla.
     if (wizard) {
         UnitWizard(
-            onDone = {
+            onDone = { ids ->
                 wizard = false
                 groups = store.load().sortedBy { it.name.lowercase() }
+                roundOffer = ids
             },
             onCancel = { wizard = false }
         )

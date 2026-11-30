@@ -66,7 +66,7 @@ internal object TimeDisplayPrefs {
     val SOUNDS = listOf(SOUND_OFF, SOUND_SHORT, SOUND_CLEAR)
     private const val LAST_TEN_KEY = "last_ten"
     // Avain säilyy ennallaan (BackgroundTimer.selectedSound lukee samaa).
-    private const val END_SOUND_KEY = "end_sound"
+    internal const val END_SOUND_KEY = "end_sound"
 
     fun save(context: Context, mode: String) {
         if (mode in values) {

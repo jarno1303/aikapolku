@@ -548,3 +548,9 @@
 - Logiikka `UnitDeletion` (puhdas), `GroupStore.replaceAll`; testit `UnitDeletionTest` (9, ajettu pilvessä JVM-harnessilla).
 - Tarkastaja: ei käännösvirheitä. Korjattu: asukasta, joka kuuluu myös säilyvään yksikköön, ei poisteta (näytetään erikseen); poisto ei etene varmuuskopion ollessa kesken; poisto taustasäikeessä ja kerran (ei tuplapainallusta); ikkuna ja poisto samasta tallennetusta tilasta; silmukan yläyksikkö; laskuri vain olemassa oleville asiakkaille; toggleable-valinnat.
 
+## 30.11.2026 – Asukaskierros ja Oikeudet ja päätökset (B6)
+- Varmuuskopio: `varmuus/ennen-asukaskierros-20261130` (7fb0316) ja zip PC:lle.
+- Asukaskierros (7 kysymystä, jatkettavissa): omat menot ja muistutukset, kuvat ja äänet (oma ennakkovaroitusäänite), mieluisat (CardLibraryDialogin ylimpänä), kuormitus → ehdotukset vahvistettaviksi (`StressSuggestions`), "Muu" vapaa teksti rajattuna, muutosten näkymisen oletus (`ChangeStore.setDefaultReveal`), B6, yhteenveto.
+- Avaus: ohjatun aloituksen jälkeen, Asetukset → Asukkaan omat asiat, etusivun muistutukset (kesken / tarkistus myöhässä).
+- Tallennus `ProfileScope.RESIDENT` (poistuu asukkaan mukana, varmuuskopioon ja vientiin, ei asukkaan puhelimeen). Testit `ResidentRoundTest` (8, JVM), `ResidentInfoStoreTest` (Robolectric).
+

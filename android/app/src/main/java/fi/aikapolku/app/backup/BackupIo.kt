@@ -52,7 +52,8 @@ internal object BackupFormat {
         ProfileScope.CARDS,
         ProfileScope.RUN_PREFS,
         ProfileScope.TIMER_PREFS,
-        ProfileScope.WEEK
+        ProfileScope.WEEK,
+        ProfileScope.RESIDENT
     )
 
     /** Ensin–Sitten-valinta on laitteen hetkellinen tila, ei siirrettävää sisältöä. */
