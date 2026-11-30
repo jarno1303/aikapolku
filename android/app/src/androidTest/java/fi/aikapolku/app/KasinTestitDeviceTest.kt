@@ -45,7 +45,8 @@ class KasinTestitDeviceTest : UiDeviceTest() {
     fun a_muistutus_saapuu_ilmoituksena() {
         val ids = profiles("Muistutustesti")
         val id = ids.getValue("Muistutustesti")
-        shell("pm grant $pkg android.permission.POST_NOTIFICATIONS")
+        val grant = shell("pm grant $pkg android.permission.POST_NOTIFICATIONS").trim()
+        shell("appops set $pkg POST_NOTIFICATION allow")
         shell("appops set $pkg SCHEDULE_EXACT_ALARM allow")
         val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         nm.cancelAll()
@@ -69,7 +70,10 @@ class KasinTestitDeviceTest : UiDeviceTest() {
         val next = am.nextAlarmClock?.triggerTime?.let {
             java.time.Instant.ofEpochMilli(it).atZone(java.time.ZoneId.systemDefault()).toLocalTime().withNano(0)
         }
-        val diag = "ilmoitukset=${nm.areNotificationsEnabled()} tarkat=$exact seuraava=$next"
+        val diag = "ilmoitukset=${nm.areNotificationsEnabled()} tarkat=$exact seuraava=$next" +
+            (if (grant.isNotBlank()) " pm grant: $grant" else "")
+        // Ilmoitukset estetty puhelimen asetuksista: testi ei voi ohittaa käyttäjän valintaa.
+        org.junit.Assume.assumeTrue("AikaPolun ilmoitukset ovat pois päältä puhelimen asetuksista ($diag)", nm.areNotificationsEnabled())
         android.util.Log.i("AikaPolkuTesti", "Muistutustesti klo $time: $diag")
         // Näyttö pysyy päällä odotuksen ajan (ei virransäästötilaa); asetus palautetaan.
         val stayOn = shell("settings get global stay_on_while_plugged_in").trim()

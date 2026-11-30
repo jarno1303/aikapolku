@@ -92,15 +92,25 @@ abstract class UiDeviceTest {
             }
             compose.waitForIdle()
             Thread.sleep(800)
-            block()
+            try {
+                block()
+            } catch (e: Throwable) {
+                // Kuvakaappaus virhehetkestä: skripti hakee kansion PC:lle.
+                runCatching {
+                    shell("mkdir -p /sdcard/Pictures/AikaPolku-vaaka")
+                    shell("screencap -p /sdcard/Pictures/AikaPolku-vaaka/VIRHE-${javaClass.simpleName}-${SystemClock.uptimeMillis()}.png")
+                }
+                throw e
+            }
         }
     }
 
     protected fun nodes(m: SemanticsMatcher) = compose.onAllNodes(m)
     protected fun shown(m: SemanticsMatcher) = nodes(m).fetchSemanticsNodes().isNotEmpty()
 
+    /** Odottaa; hetkellinen "ei näkymää" (esim. aktiviteetti vasta käynnistyy) ei kaada testiä. */
     protected fun waitFor(m: SemanticsMatcher, timeoutMs: Long = 10_000L) {
-        compose.waitUntil(timeoutMs) { shown(m) }
+        compose.waitUntil(timeoutMs) { runCatching { shown(m) }.getOrDefault(false) }
     }
 
     protected fun waitText(text: String, timeoutMs: Long = 10_000L, substring: Boolean = false) =
