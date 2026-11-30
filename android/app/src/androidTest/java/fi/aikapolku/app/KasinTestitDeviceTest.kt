@@ -63,18 +63,33 @@ class KasinTestitDeviceTest : UiDeviceTest() {
         WeekStore(ctx, id).save(WeekPlan(events))
         EventReminders.reschedule(ctx)
 
+        // Diagnostiikka virheilmoitukseen: luvat ja ajastettu hälytys.
+        val am = ctx.getSystemService(Context.ALARM_SERVICE) as android.app.AlarmManager
+        val exact = android.os.Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()
+        val next = am.nextAlarmClock?.triggerTime?.let {
+            java.time.Instant.ofEpochMilli(it).atZone(java.time.ZoneId.systemDefault()).toLocalTime().withNano(0)
+        }
+        val diag = "ilmoitukset=${nm.areNotificationsEnabled()} tarkat=$exact seuraava=$next"
+        android.util.Log.i("AikaPolkuTesti", "Muistutustesti klo $time: $diag")
+        // Näyttö pysyy päällä odotuksen ajan (ei virransäästötilaa); asetus palautetaan.
+        val stayOn = shell("settings get global stay_on_while_plugged_in").trim()
+        shell("svc power stayon true")
         // Odotus enintään 4 min: ilmoitus kanavalla aikapolku_events_v1 kortin nimellä.
         val end = SystemClock.elapsedRealtime() + 4 * 60_000L
         var found = false
-        while (!found && SystemClock.elapsedRealtime() < end) {
-            found = nm.activeNotifications.any { n ->
-                n.notification.channelId == "aikapolku_events_v1" &&
-                    n.notification.extras.getCharSequence(android.app.Notification.EXTRA_TITLE)?.toString()?.contains(name) == true
+        try {
+            while (!found && SystemClock.elapsedRealtime() < end) {
+                found = nm.activeNotifications.any { n ->
+                    n.notification.channelId == "aikapolku_events_v1" &&
+                        n.notification.extras.getCharSequence(android.app.Notification.EXTRA_TITLE)?.toString()?.contains(name) == true
+                }
+                if (!found) Thread.sleep(2_000)
             }
-            if (!found) Thread.sleep(2_000)
+        } finally {
+            shell("settings put global stay_on_while_plugged_in ${stayOn.ifBlank { "0" }}")
         }
         nm.cancelAll()
-        assertTrue("Muistutusta ei tullut 4 minuutissa (klo $time, muistutus 1 min ennen)", found)
+        assertTrue("Muistutusta ei tullut 4 minuutissa (klo $time, muistutus 1 min ennen; $diag)", found)
     }
 
     @Test
@@ -168,7 +183,7 @@ class KasinTestitDeviceTest : UiDeviceTest() {
             click(t(R.string.round_later))
 
             // Yksikön poisto: valinnat ja vahvistus (perutaan).
-            click("Vaakatesti", index = 1)
+            clickLast("Vaakatesti")
             clickDescription(t(R.string.groups_actions, "Vaakatesti"))
             click(t(R.string.unit_delete))
             waitText(t(R.string.unit_delete_continue))

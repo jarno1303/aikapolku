@@ -50,6 +50,8 @@ abstract class UiDeviceTest {
         PrefsSnapshot.save(ctx)
         RoleSession.load(ctx)
         RoleSession.setTestMode(ctx, true)
+        // Ohjaajan näkymät näkyviin kuvakaappauksissa (asetus palautuu talteenotosta).
+        fi.aikapolku.app.caregiver.PrivacyPrefs.setSecureScreens(ctx, false)
     }
 
     @After
@@ -78,6 +80,10 @@ abstract class UiDeviceTest {
     /** Sovellus käyntiin roolissa; [block] ajetaan avoimessa näkymässä. [landscape] = vaakatila. */
     protected fun launch(caregiver: Boolean, landscape: Boolean = false, block: () -> Unit) {
         if (caregiver) RoleSession.toCaregiver() else RoleSession.toClient()
+        // Näyttö päälle ja lukitusnäkymä pois (esim. pitkän odotuksen jälkeen).
+        shell("input keyevent KEYCODE_WAKEUP")
+        shell("wm dismiss-keyguard")
+        Thread.sleep(500)
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity {
                 it.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -112,6 +118,13 @@ abstract class UiDeviceTest {
         node.performClick()
         compose.waitForIdle()
         Thread.sleep(400)
+    }
+
+    /** Viimeinen samanniminen painike (esim. listan rivi, kun yläpuolella on samanniminen valinta). */
+    protected fun clickLast(text: String) {
+        val m = hasText(text) and hasClickAction()
+        waitFor(m)
+        click(text, index = nodes(m).fetchSemanticsNodes().size - 1)
     }
 
     protected fun clickDescription(description: String) {
