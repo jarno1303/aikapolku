@@ -196,18 +196,27 @@ internal fun CaregiverLockHost(content: @Composable () -> Unit) {
         deviceSecure = deviceSecure
     )
 
-    CompositionLocalProvider(LocalCaregiver provides access) {
+    val remainingMs = if (pinGuarded) (openUntil - now).coerceAtLeast(0L) else null
+    val toClient: () -> Unit = {
+        if (pinGuarded) CaregiverSession.close()
+        RoleSession.toClient()
+    }
+    // Matalalla ruudulla (puhelin vaakatasossa) ohjaajan rooli siirtyy sivun yläpalkkiin, kun
+    // sellainen on näkyvissä (havainto 30.11.2026: palkit veivät noin 40 % korkeudesta).
+    val low = fi.aikapolku.app.ui.windowSize() == fi.aikapolku.app.ui.WindowSize.LOW
+    val pageBars = remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    val inlineRole: (@Composable () -> Unit)? =
+        if (caregiverRole && low) { { CaregiverRoleInline(remainingMs, toClient) } } else null
+    val compactRole = fi.aikapolku.app.ui.CompactRoleBar(pageBars, inlineRole)
+    val merged = caregiverRole && low && pageBars.intValue > 0
+
+    CompositionLocalProvider(LocalCaregiver provides access, fi.aikapolku.app.ui.LocalCompactRoleBar provides compactRole) {
         Column(modifier = Modifier.fillMaxSize()) {
-            // Rooli näkyy aina selvästi: ohjaajalla tumma palkki, esikatselussa ja testitilassa oma palkki.
-            val bannerVisible = caregiverRole || RoleSession.previewing || testMode
+            // Rooli näkyy aina selvästi: ohjaajalla tumma palkki (vaakatasossa sivun yläpalkissa),
+            // esikatselussa ja testitilassa oma palkki.
+            val bannerVisible = if (caregiverRole) !merged else RoleSession.previewing || testMode
             when {
-                caregiverRole -> CaregiverRoleBanner(
-                    remainingMs = if (pinGuarded) (openUntil - now).coerceAtLeast(0L) else null,
-                    onClient = {
-                        if (pinGuarded) CaregiverSession.close()
-                        RoleSession.toClient()
-                    }
-                )
+                caregiverRole -> if (!merged) CaregiverRoleBanner(remainingMs = remainingMs, onClient = toClient)
                 RoleSession.previewing -> RoleBanner(
                     text = stringResource(R.string.role_preview),
                     button = stringResource(R.string.role_back_caregiver),
@@ -308,13 +317,42 @@ internal fun CaregiverLockHost(content: @Composable () -> Unit) {
     }
 }
 
+private fun remainingText(remainingMs: Long?): String = remainingMs?.let {
+    val seconds = ((it + 999L) / 1000L).toInt()
+    " · %d:%02d".format(seconds / 60, seconds % 60)
+} ?: ""
+
+/**
+ * Ohjaajan tila sivun yläpalkin oikeassa reunassa (puhelin vaakatasossa, 30.11.2026): sama tieto
+ * kuin erillisessä palkissa yhdellä rivillä, "Asiakkaaksi" aina näkyvissä.
+ */
+@Composable
+private fun CaregiverRoleInline(remainingMs: Long?, onClient: () -> Unit) {
+    val context = LocalContext.current
+    val revision = fi.aikapolku.app.profiles.ProfileSession.revision
+    val client = remember(revision) { fi.aikapolku.app.data.ProfileStore.current(context).name }
+    Row(modifier = Modifier.widthIn(max = 380.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(AppIcons.LockOpen, contentDescription = null, tint = RoleColors.caregiverAccent, modifier = Modifier.padding(start = 8.dp).size(18.dp))
+        Text(
+            stringResource(R.string.role_caregiver_bar) + remainingText(remainingMs) +
+                if (client.isNotBlank()) " · " + stringResource(R.string.role_client_name, client) else "",
+            modifier = Modifier.padding(start = 6.dp).weight(1f, fill = false),
+            color = Color(0xFFCBD5E1),
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 13.sp,
+            maxLines = 1,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+        )
+        TextButton(onClick = onClient, modifier = Modifier.heightIn(min = 48.dp)) {
+            Text(stringResource(R.string.role_to_client), color = RoleColors.caregiverAccent, fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
 /** Ohjaajan tila: tumma palkki kaikissa näkymissä. [remainingMs] = PIN-avauksen aika (null = ei aikarajaa). */
 @Composable
 private fun CaregiverRoleBanner(remainingMs: Long?, onClient: () -> Unit) {
-    val time = remainingMs?.let {
-        val seconds = ((it + 999L) / 1000L).toInt()
-        " · %d:%02d".format(seconds / 60, seconds % 60)
-    } ?: ""
+    val time = remainingText(remainingMs)
     val context = LocalContext.current
     val revision = fi.aikapolku.app.profiles.ProfileSession.revision
     val client = remember(revision) { fi.aikapolku.app.data.ProfileStore.current(context).name }

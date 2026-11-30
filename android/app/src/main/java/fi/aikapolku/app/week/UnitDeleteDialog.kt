@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -37,6 +36,7 @@ import fi.aikapolku.app.data.Group
 import fi.aikapolku.app.data.Profile
 import fi.aikapolku.app.data.UnitDeletion
 import fi.aikapolku.app.data.UnitDeletionChoice
+import fi.aikapolku.app.ui.AdaptiveAlertDialog
 import fi.aikapolku.app.ui.AppColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -48,7 +48,8 @@ import java.time.format.DateTimeFormatter
 /**
  * Yksikön poisto kahdessa vaiheessa (30.11.2026): 1) mitä poistetaan (alayksiköt ja yksikön omat
  * ryhmät oletuksena, asukkaat eivät), viimeisin varmuuskopio; 2) yhteenveto ja vahvistus. Asukkaiden
- * poisto vaatii kirjoitetun vahvistuksen. [onConfirm] tekee poiston.
+ * poisto vaatii kirjoitetun vahvistuksen. [onConfirm] tekee poiston. Matalalla ruudulla
+ * (vaakatila) molemmat vaiheet koko näytön ikkunana, painikkeet aina näkyvissä.
  */
 @Composable
 internal fun UnitDeleteDialog(
@@ -78,7 +79,7 @@ internal fun UnitDeleteDialog(
     val summary = stringResource(R.string.unit_delete_summary, units, groupCount, residentCount)
 
     if (!confirming) {
-        AlertDialog(
+        AdaptiveAlertDialog(
             onDismissRequest = onDismiss,
             title = { Text(stringResource(R.string.unit_delete_title, unit.name)) },
             text = {
@@ -140,11 +141,11 @@ internal fun UnitDeleteDialog(
     } else {
         // Vaihe 2: vahvistus. Asukkaiden tiedot: kirjoitettu vahvistus.
         val needsWord = choice.residents && plan.residents.isNotEmpty()
-        AlertDialog(
+        AdaptiveAlertDialog(
             onDismissRequest = { confirming = false },
             title = { Text(stringResource(R.string.unit_delete_confirm_title)) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(summary, fontWeight = FontWeight.SemiBold)
                     Text(stringResource(R.string.unit_delete_confirm_text))
                     if (needsWord) {

@@ -3,8 +3,11 @@ package fi.aikapolku.app
 import android.app.NotificationManager
 import android.content.Context
 import android.os.SystemClock
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -184,6 +187,8 @@ class KasinTestitDeviceTest : UiDeviceTest() {
             click(t(R.string.wizard_save))
             waitText(t(R.string.round_offer_text))
             shot("r0-kierroksen-tarjous")
+            // Vaakatilassa nimet näkyvät heti (ennen 30.11.2026 ne jäivät ikkunan alle piiloon).
+            compose.onAllNodesWithTag(fi.aikapolku.app.week.ROUND_OFFER_PICK_TAG).onFirst().assertIsDisplayed()
             click(t(R.string.round_later))
 
             // Yksikön poisto: valinnat ja vahvistus (perutaan).
@@ -197,6 +202,7 @@ class KasinTestitDeviceTest : UiDeviceTest() {
             click(t(R.string.unit_delete_continue))
             waitText(t(R.string.unit_delete_confirm_title))
             shot("p3-poisto-vahvistus")
+            nodes(hasText(t(R.string.unit_delete_confirm)) and hasClickAction()).onFirst().assertIsDisplayed()
             click(t(R.string.unit_delete_back))
             click(t(R.string.cancel))
 

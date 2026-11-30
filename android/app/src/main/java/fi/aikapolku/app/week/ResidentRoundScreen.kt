@@ -9,6 +9,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import fi.aikapolku.app.ui.windowSize
+import fi.aikapolku.app.ui.WindowSize
+import fi.aikapolku.app.ui.AdaptiveAlertDialog
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -110,24 +116,44 @@ internal object ResidentRoundSession {
     var back: (() -> Unit)? = null
 }
 
-/** Ohjatun aloituksen jälkeen: kenen asukaskierros tehdään ensin (muut myöhemmin). */
+/**
+ * Ohjatun aloituksen jälkeen: kenen asukaskierros tehdään ensin (muut myöhemmin).
+ * Matalalla ruudulla koko näytön ikkuna ja nimet rinnakkain, jotta ne näkyvät heti (30.11.2026).
+ */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun RoundOfferDialog(ids: List<String>, profiles: List<Profile>, onDismiss: () -> Unit, onPick: (String) -> Unit) {
-    AlertDialog(
+    val low = windowSize() == WindowSize.LOW
+    AdaptiveAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.round_offer_title)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(stringResource(R.string.round_offer_text), fontSize = 15.sp)
-                ids.forEach { id ->
-                    val name = profiles.firstOrNull { it.id == id }?.name?.ifBlank { null } ?: stringResource(R.string.profile_unnamed)
-                    OutlinedButton(onClick = { onPick(id) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(name) }
+                val unnamed = stringResource(R.string.profile_unnamed)
+                fun nameOf(id: String) = profiles.firstOrNull { it.id == id }?.name?.ifBlank { null } ?: unnamed
+                if (low) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        ids.forEach { id -> RoundPickButton(nameOf(id), Modifier.widthIn(min = 140.dp)) { onPick(id) } }
+                    }
+                } else {
+                    ids.forEach { id -> RoundPickButton(nameOf(id), Modifier.fillMaxWidth()) { onPick(id) } }
                 }
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.round_later)) } }
     )
 }
+
+@Composable
+private fun RoundPickButton(name: String, modifier: Modifier, onClick: () -> Unit) {
+    OutlinedButton(onClick = onClick, modifier = modifier.heightIn(min = 48.dp).testTag(ROUND_OFFER_PICK_TAG)) {
+        Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** Asukaskierroksen tarjouksen nimipainikkeet (laitetesti tarkistaa, että ne näkyvät vaakatilassa). */
+internal const val ROUND_OFFER_PICK_TAG = "round_offer_pick"
 
 /**
  * Asukaskierros (30.11.2026): yksi kysymys kerrallaan, asukas kerrallaan. Vastaukset tallentuvat

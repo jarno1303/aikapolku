@@ -244,7 +244,7 @@ internal fun InfoButton(contentDescription: String, onClick: () -> Unit) {
         onClick = onClick,
         modifier = Modifier.size(48.dp).semantics { this.contentDescription = contentDescription }
     ) {
-        Icon(Icons.Rounded.Info, contentDescription = null, tint = AppColors.Teal, modifier = Modifier.size(26.dp))
+        Icon(Icons.Rounded.Info, contentDescription = null, tint = if (LocalOnDarkBar.current) fi.aikapolku.app.caregiver.RoleColors.caregiverAccent else AppColors.Teal, modifier = Modifier.size(26.dp))
     }
 }
 
