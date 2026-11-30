@@ -48,6 +48,9 @@ import fi.aikapolku.app.data.ClientDay
 import fi.aikapolku.app.data.ClientViewPrefs
 import fi.aikapolku.app.data.GroupStore
 import fi.aikapolku.app.data.MealSpec
+import fi.aikapolku.app.data.NoteKind
+import fi.aikapolku.app.data.RoundSpec
+import fi.aikapolku.app.data.RoundTarget
 import fi.aikapolku.app.data.ProfileScope
 import fi.aikapolku.app.data.ProfileStore
 import fi.aikapolku.app.data.SubUnitSpec
@@ -70,6 +73,19 @@ private data class WizardResident(val key: String, val name: String, val unitInd
 
 /** Asukkaan tuki: kuinka pitkälle hän näkee ja mitä toiminnan aikana (Y5). */
 private data class WizardSupport(val timeline: TimelineMode = TimelineMode.FULL, val activity: ActivityView = ActivityView.CARD)
+
+/**
+ * Kohdejoukko (30.11.2026): alayksikkö ([subUnit] = indeksi) tai valitut asukkaat ([name], [members]
+ * avaimina). Kohdat kuten yksikön ruokailut; tarkempi voittaa.
+ */
+private data class WizardRound(
+    val subUnit: Int = -1,
+    val name: String = "",
+    val members: Set<String> = emptySet(),
+    val items: List<MealSpec> = emptyList()
+) {
+    val selected: Boolean get() = subUnit < 0
+}
 
 private data class WizardActivity(
     val name: String,
@@ -98,6 +114,7 @@ internal fun UnitWizard(onDone: () -> Unit, onCancel: () -> Unit) {
     var newCount by remember { mutableIntStateOf(0) }
     var meals by remember { mutableStateOf(UnitSetup.defaultMeals(::cardName)) }
     var activities by remember { mutableStateOf(listOf<WizardActivity>()) }
+    var rounds by remember { mutableStateOf(listOf<WizardRound>()) }
     var support by remember { mutableStateOf(mapOf<String, WizardSupport>()) }
     // Yhteiset perusasetukset ja perusrutiinit kaikille kerralla (toisto pois käyttöönotosta).
     var common by remember { mutableStateOf(fi.aikapolku.app.data.CommonSettings()) }
@@ -115,8 +132,15 @@ internal fun UnitWizard(onDone: () -> Unit, onCancel: () -> Unit) {
         subUnits = subUnits.mapIndexed { i, n -> SubUnitSpec(n, residents.filter { it.unitIndex == i }.map { it.key }) },
         members = residents.filterNot(::inSubUnit).map { it.key },
         meals = meals,
-        activities = activities.map { ActivitySpec(it.name, it.photo, it.sessions, it.members) }
+        activities = activities.map { ActivitySpec(it.name, it.photo, it.sessions, it.members) },
+        rounds = rounds.map { r ->
+            RoundSpec(if (r.selected) RoundTarget.Selected(r.name, r.members) else RoundTarget.SubUnit(r.subUnit), r.items)
+        }
     )
+    // Pikavalinnat "kuka": kaikki ja alayksiköittäin.
+    val residentGroups: List<Pair<String, Set<String>>> = subUnits.indices.filter { subUnits[it].isNotBlank() }
+        .map { i -> subUnits[i] to residents.filter { it.unitIndex == i }.map { it.key }.toSet() }
+        .filter { it.second.isNotEmpty() }
 
     Text(stringResource(R.string.wizard_step, step + 1, steps), fontSize = 14.sp, color = AppColors.Muted)
     val titles = listOf(
@@ -148,6 +172,7 @@ internal fun UnitWizard(onDone: () -> Unit, onCancel: () -> Unit) {
                         subUnits = subUnits.filterIndexed { j, _ -> j != i }
                         // Asukkaat siirtyvät yksikköön (ei alayksikköä).
                         residents = residents.map { r -> if (r.unitIndex == i) r.copy(unitIndex = -1) else if (r.unitIndex > i) r.copy(unitIndex = r.unitIndex - 1) else r }
+                        rounds = rounds.filterNot { it.subUnit == i }.map { if (it.subUnit > i) it.copy(subUnit = it.subUnit - 1) else it }
                     }) { Text(stringResource(R.string.wizard_remove)) }
                 }
             }
@@ -178,6 +203,7 @@ internal fun UnitWizard(onDone: () -> Unit, onCancel: () -> Unit) {
                                 TextButton(onClick = {
                                     residents = residents.filterNot { it.key == r.key }
                                     activities = activities.map { a -> a.copy(members = a.members - r.key) }
+                                    rounds = rounds.map { x -> x.copy(members = x.members - r.key) }
                                     support = support - r.key
                                 }) { Text(stringResource(R.string.wizard_remove)) }
                             }
@@ -200,47 +226,86 @@ internal fun UnitWizard(onDone: () -> Unit, onCancel: () -> Unit) {
             }
         }
 
-        // 3. Yhteiset ruokailut (arki / viikonloppu).
+        // 3. Yhteiset kohdat kohdejoukoittain: koko yksikkö, alayksiköt ja valitut asukkaat (tarkempi voittaa).
         2 -> {
             Text(stringResource(R.string.wizard_meals_info), fontSize = 15.sp, color = AppColors.Muted)
-            // Muistutus yhteisistä ruokailuista: sama kaikille ruokailuille, valinnainen.
+            // Muistutus yhteisistä kohdista: sama kaikille kohdille, valinnainen.
             val remind = meals.firstOrNull { it.notifyBefore != null }?.notifyBefore
+            fun setRemind(v: Int?) {
+                meals = meals.map { it.copy(notifyBefore = v) }
+                rounds = rounds.map { r -> r.copy(items = r.items.map { it.copy(notifyBefore = v) }) }
+            }
             Row(modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(stringResource(R.string.wizard_meal_reminder), fontSize = 16.sp)
                     Text(stringResource(R.string.wizard_meal_reminder_info), fontSize = 13.sp, color = AppColors.Muted)
                 }
-                Switch(checked = remind != null, onCheckedChange = { on -> meals = meals.map { it.copy(notifyBefore = if (on) 10 else null) } })
+                Switch(checked = remind != null, onCheckedChange = { on -> setRemind(if (on) 10 else null) })
             }
             if (remind != null) {
                 SegmentedChoice(
                     options = listOf(0, 5, 10, 15).map { if (it == 0) stringResource(R.string.wizard_at_start) else stringResource(R.string.wizard_min_before, it) },
                     selected = listOf(0, 5, 10, 15).indexOf(remind).coerceAtLeast(0),
-                    onSelect = { i -> meals = meals.map { it.copy(notifyBefore = listOf(0, 5, 10, 15)[i]) } }
+                    onSelect = { i -> setRemind(listOf(0, 5, 10, 15)[i]) }
                 )
             }
-            meals.forEachIndexed { i, meal ->
-                fun update(m: MealSpec) { meals = meals.toMutableList().also { it[i] = m } }
-                Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
-                    Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            CardPhoto(meal.name, "builtin:${meal.cardId}", Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)), showCategory = false)
-                            Text(meal.name, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                            Switch(checked = meal.weekday != null || meal.weekend != null, onCheckedChange = { on ->
-                                update(if (on) meal.copy(weekday = meal.weekday ?: "12:00", weekend = meal.weekend ?: "12:00") else meal.copy(weekday = null, weekend = null))
-                            })
+            // Koko yksikkö.
+            RoundCard(stringResource(R.string.wizard_round_unit, unitName.ifBlank { stringResource(R.string.unit_kind_unit) })) {
+                meals.forEachIndexed { i, meal ->
+                    ItemEditor(meal, onChange = { m -> meals = meals.toMutableList().also { it[i] = m } }, onRemove = null)
+                }
+                AddItemButton { item -> meals = meals + item.copy(notifyBefore = remind) }
+            }
+            // Alayksiköt ja valitut asukkaat.
+            rounds.forEachIndexed { ri, round ->
+                fun update(x: WizardRound) { rounds = rounds.toMutableList().also { it[ri] = x } }
+                val title = if (round.selected) stringResource(R.string.wizard_round_selected) else subUnits.getOrElse(round.subUnit) { "" }
+                RoundCard(title) {
+                    if (round.selected) {
+                        OutlinedTextField(
+                            value = round.name, onValueChange = { update(round.copy(name = it.take(30))) },
+                            label = { Text(stringResource(R.string.wizard_round_name)) },
+                            placeholder = { Text(stringResource(R.string.wizard_round_name_hint)) },
+                            singleLine = true, modifier = Modifier.fillMaxWidth()
+                        )
+                        MemberPicker(residents, residentGroups, round.members) { update(round.copy(members = it)) }
+                        if (round.items.isNotEmpty() && (round.name.isBlank() || round.members.isEmpty())) {
+                            Text(stringResource(R.string.wizard_round_needs), color = AppColors.Change, fontSize = 13.sp)
                         }
-                        if (meal.weekday != null || meal.weekend != null) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                OutlinedButton(onClick = { pickTime(context, meal.weekday ?: "12:00") { update(meal.copy(weekday = it)) } }, modifier = Modifier.heightIn(min = 48.dp)) {
-                                    Text(stringResource(R.string.wizard_weekdays, meal.weekday?.let(::formatClock) ?: "–"))
-                                }
-                                OutlinedButton(onClick = { pickTime(context, meal.weekend ?: "12:00") { update(meal.copy(weekend = it)) } }, modifier = Modifier.heightIn(min = 48.dp)) {
-                                    Text(stringResource(R.string.wizard_weekend, meal.weekend?.let(::formatClock) ?: "–"))
+                    }
+                    round.items.forEachIndexed { ii, item ->
+                        ItemEditor(
+                            item,
+                            onChange = { m -> update(round.copy(items = round.items.toMutableList().also { it[ii] = m })) },
+                            onRemove = { update(round.copy(items = round.items.filterIndexed { j, _ -> j != ii })) }
+                        )
+                    }
+                    // Yksikön kohta eri aikaan tälle joukolle (yleisin syy omaan joukkoon).
+                    val copyable = meals.filter { (it.weekday != null || it.weekend != null) && round.items.none { x -> x.cardPhoto == it.cardPhoto } }
+                    if (copyable.isNotEmpty()) {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            copyable.forEach { m ->
+                                OutlinedButton(onClick = { update(round.copy(items = round.items + m)) }, modifier = Modifier.heightIn(min = 48.dp)) {
+                                    Text(stringResource(R.string.wizard_item_different_time, m.name))
                                 }
                             }
                         }
                     }
+                    AddItemButton { item -> update(round.copy(items = round.items + item.copy(notifyBefore = remind))) }
+                    TextButton(onClick = { rounds = rounds.filterIndexed { j, _ -> j != ri } }) { Text(stringResource(R.string.wizard_remove_round)) }
+                }
+            }
+            // Uusi kohdejoukko: alayksikkö, jolla ei vielä ole omia kohtia, tai valitut asukkaat.
+            Text(stringResource(R.string.wizard_add_round), fontWeight = FontWeight.SemiBold)
+            Text(stringResource(R.string.wizard_add_round_info), fontSize = 13.sp, color = AppColors.Muted)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                subUnits.indices.filter { i -> subUnits[i].isNotBlank() && rounds.none { it.subUnit == i } }.forEach { i ->
+                    OutlinedButton(onClick = { rounds = rounds + WizardRound(subUnit = i) }, modifier = Modifier.heightIn(min = 48.dp)) {
+                        Text("+ ${subUnits[i]}")
+                    }
+                }
+                OutlinedButton(onClick = { rounds = rounds + WizardRound() }, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Text("+ " + stringResource(R.string.wizard_round_selected))
                 }
             }
         }
@@ -260,18 +325,7 @@ internal fun UnitWizard(onDone: () -> Unit, onCancel: () -> Unit) {
                         ActivitySessionsEditor(a.sessions) { update(a.copy(sessions = it)) }
                         if (a.name.isBlank()) Text(stringResource(R.string.wizard_activity_name_needed), color = AppColors.Change, fontSize = 13.sp)
                         Text(stringResource(R.string.wizard_who), fontWeight = FontWeight.SemiBold)
-                        residents.forEach { r ->
-                            val checked = r.key in a.members
-                            Row(
-                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Checkbox) {
-                                    update(a.copy(members = if (checked) a.members - r.key else a.members + r.key))
-                                },
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Checkbox(checked = checked, onCheckedChange = null)
-                                Text(r.name.ifBlank { stringResource(R.string.profile_unnamed) }, fontSize = 16.sp)
-                            }
-                        }
+                        MemberPicker(residents, residentGroups, a.members) { update(a.copy(members = it)) }
                     }
                 }
             }
@@ -392,18 +446,7 @@ internal fun UnitWizard(onDone: () -> Unit, onCancel: () -> Unit) {
                                 }
                             }
                             Text(stringResource(R.string.wizard_who), fontWeight = FontWeight.SemiBold)
-                            residents.forEach { res ->
-                                val checked = res.key in routine.members
-                                Row(
-                                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Checkbox) {
-                                        update(routine.copy(members = if (checked) routine.members - res.key else routine.members + res.key))
-                                    },
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Checkbox(checked = checked, onCheckedChange = null)
-                                    Text(res.name.ifBlank { stringResource(R.string.profile_unnamed) }, fontSize = 16.sp)
-                                }
-                            }
+                            MemberPicker(residents, residentGroups, routine.members) { update(routine.copy(members = it)) }
                         }
                     }
                 }
@@ -423,9 +466,11 @@ internal fun UnitWizard(onDone: () -> Unit, onCancel: () -> Unit) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 (1..7).forEach { d -> FilterChip(selected = day == d, onClick = { day = d }, label = { Text(dayShort(d)) }) }
             }
+            val build = remember(unitName, subUnits, residents, meals, activities, rounds) { var k = 0; UnitSetup.buildWithNotes(spec()) { "preview${k++}" } }
+            SetupNotes(build.notes) { key -> residents.firstOrNull { it.key == key }?.name.orEmpty() }
             val key = who
             if (key != null) {
-                val groups = remember(unitName, subUnits, residents, meals, activities) { var k = 0; UnitSetup.build(spec()) { "preview${k++}" } }
+                val groups = build.groups
                 val date = LocalDate.now().let { it.plusDays(((day - it.dayOfWeek.value + 7) % 7).toLong()) }
                 val view = (support[key] ?: WizardSupport()).activity
                 val events = ClientDay(WeekPlan(), Units.groupsFor(groups, key), key, activityView = view).eventsFor(date)
@@ -450,11 +495,13 @@ internal fun UnitWizard(onDone: () -> Unit, onCancel: () -> Unit) {
     })
     // Uusille asukkaille tarvitaan nimi; jo lisätty asiakas kelpaa sellaisenaan.
     val residentsMissing = step == 1 && (residents.isEmpty() || residents.any { it.key.startsWith("new:") && it.name.isBlank() })
+    // Valittujen asukkaiden joukko tarvitsee nimen ja asukkaat, jos sillä on kohtia.
+    val roundMissing = step == 2 && rounds.any { it.selected && it.items.isNotEmpty() && (it.name.isBlank() || it.members.isEmpty()) }
     if (residentsMissing && residents.isNotEmpty()) Text(stringResource(R.string.wizard_names_needed), color = AppColors.Change, fontSize = 13.sp)
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
         SecondaryButton(stringResource(if (step == 0) R.string.cancel else R.string.wizard_back), ::back, modifier = Modifier.weight(1f))
         if (step < steps - 1) {
-            PrimaryButton(stringResource(R.string.wizard_next), { step++ }, modifier = Modifier.weight(1f), enabled = !nameMissing && !residentsMissing)
+            PrimaryButton(stringResource(R.string.wizard_next), { step++ }, modifier = Modifier.weight(1f), enabled = !nameMissing && !residentsMissing && !roundMissing)
         } else {
             PrimaryButton(stringResource(R.string.wizard_save), {
                 // Uudet asukkaat profiileiksi, sitten ryhmät oikeilla tunnuksilla ja asukkaiden asetukset.
@@ -463,7 +510,11 @@ internal fun UnitWizard(onDone: () -> Unit, onCancel: () -> Unit) {
                     s.copy(
                         subUnits = s.subUnits.map { u -> u.copy(members = u.members.mapNotNull { ids[it] }) },
                         members = s.members.mapNotNull { ids[it] },
-                        activities = s.activities.map { a -> a.copy(members = a.members.mapNotNull { ids[it] }.toSet()) }
+                        activities = s.activities.map { a -> a.copy(members = a.members.mapNotNull { ids[it] }.toSet()) },
+                        rounds = s.rounds.map { r ->
+                            val t = r.target
+                            if (t is RoundTarget.Selected) r.copy(target = t.copy(members = t.members.mapNotNull { ids[it] }.toSet())) else r
+                        }
                     )
                 }
                 val store = GroupStore(app)
@@ -487,3 +538,164 @@ internal fun UnitWizard(onDone: () -> Unit, onCancel: () -> Unit) {
         }
     }
 }
+
+/** Kohdejoukon kortti otsikolla. */
+@Composable
+private fun RoundCard(title: String, content: @Composable () -> Unit) {
+    Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(title, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = AppColors.Ink, modifier = Modifier.semantics { heading() })
+            content()
+        }
+    }
+}
+
+/**
+ * Yhteinen kohta: kortti, ajat arkena ja viikonloppuna sekä viikonpäivät. [onRemove] = null:
+ * kohdan voi vain kytkeä pois (yksikön valmiit ruokailut).
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ItemEditor(item: MealSpec, onChange: (MealSpec) -> Unit, onRemove: (() -> Unit)?) {
+    val context = LocalContext.current
+    val on = item.weekday != null || item.weekend != null
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            CardPhoto(item.name, item.cardPhoto, Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)), showCategory = false)
+            Text(item.name, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            if (onRemove == null) {
+                Switch(checked = on, onCheckedChange = { v ->
+                    onChange(if (v) item.copy(weekday = item.weekday ?: "12:00", weekend = item.weekend ?: "12:00") else item.copy(weekday = null, weekend = null))
+                })
+            } else {
+                TextButton(onClick = onRemove) { Text(stringResource(R.string.wizard_remove)) }
+            }
+        }
+        if (on) {
+            val weekdays = item.days.any { it in UnitSetup.WEEKDAYS }
+            val weekend = item.days.any { it in UnitSetup.WEEKEND }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (weekdays) OutlinedButton(onClick = { pickTime(context, item.weekday ?: "12:00") { onChange(item.copy(weekday = it)) } }, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Text(stringResource(R.string.wizard_weekdays, item.weekday?.let(::formatClock) ?: "–"))
+                }
+                if (weekend) OutlinedButton(onClick = { pickTime(context, item.weekend ?: "12:00") { onChange(item.copy(weekend = it)) } }, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Text(stringResource(R.string.wizard_weekend, item.weekend?.let(::formatClock) ?: "–"))
+                }
+            }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                (1..7).forEach { d ->
+                    val sel = d in item.days
+                    FilterChip(
+                        selected = sel,
+                        onClick = {
+                            val days = if (sel) item.days - d else item.days + d
+                            // Päivä, jolle ei ole aikaa, saa oletusajan.
+                            onChange(item.copy(
+                                days = days,
+                                weekday = item.weekday ?: if (d in UnitSetup.WEEKDAYS) "12:00" else null,
+                                weekend = item.weekend ?: if (d in UnitSetup.WEEKEND) "12:00" else null
+                            ))
+                        },
+                        label = { Text(dayShort(d)) }
+                    )
+                }
+            }
+            if (item.days.isEmpty()) Text(stringResource(R.string.wizard_item_no_days), color = AppColors.Change, fontSize = 13.sp)
+        }
+    }
+}
+
+/** "Lisää kohta": kortti valitaan kirjastosta (omat ja valmiit), ajat ja päivät sen jälkeen. */
+@Composable
+private fun AddItemButton(onAdd: (MealSpec) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    SecondaryButton("+ " + stringResource(R.string.wizard_add_item), { open = true }, modifier = Modifier.fillMaxWidth())
+    if (open) {
+        QuickCardDialog(
+            initialTime = "12:00",
+            allowPrograms = false,
+            onCard = { _, name, photo ->
+                open = false
+                onAdd(MealSpec(photo.removePrefix("builtin:"), name, "12:00", "12:00", photo = photo))
+            },
+            onProgram = { open = false },
+            onDismiss = { open = false },
+            showTime = false
+        )
+    }
+}
+
+/** Kuka: pikavalinnat (kaikki, alayksiköt) ja asukkaat yksitellen. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun MemberPicker(
+    residents: List<WizardResident>,
+    groups: List<Pair<String, Set<String>>>,
+    selected: Set<String>,
+    onChange: (Set<String>) -> Unit
+) {
+    val all = residents.map { it.key }.toSet()
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        FilterChip(selected = all.isNotEmpty() && selected.containsAll(all), onClick = {
+            onChange(if (selected.containsAll(all)) selected - all else selected + all)
+        }, label = { Text(stringResource(R.string.wizard_all_residents)) })
+        groups.forEach { (name, members) ->
+            val sel = selected.containsAll(members)
+            FilterChip(selected = sel, onClick = { onChange(if (sel) selected - members else selected + members) },
+                label = { Text(stringResource(R.string.wizard_whole_sub, name)) })
+        }
+    }
+    residents.forEach { r ->
+        val checked = r.key in selected
+        Row(
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Checkbox) {
+                onChange(if (checked) selected - r.key else selected + r.key)
+            },
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Checkbox(checked = checked, onCheckedChange = null)
+            Text(r.name.ifBlank { stringResource(R.string.profile_unnamed) }, fontSize = 16.sp)
+        }
+    }
+}
+
+/** Esikatselun huomiot: mikä korvaa minkä (tieto) ja päällekkäisyydet (varoitus). */
+@Composable
+private fun SetupNotes(notes: List<fi.aikapolku.app.data.SetupNote>, nameOf: (String) -> String) {
+    if (notes.isEmpty()) return
+    Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(stringResource(R.string.wizard_notes_title), fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.semantics { heading() })
+            notes.sortedBy { it.kind != NoteKind.REPLACES }.forEach { n ->
+                val days = daysText(n.days)
+                val who = n.members.map(nameOf).filter { it.isNotBlank() }.sorted().joinToString(", ")
+                val text = when (n.kind) {
+                    NoteKind.REPLACES -> stringResource(R.string.wizard_note_replaces, n.group, n.card, days, n.other)
+                    NoteKind.DUPLICATE -> stringResource(R.string.wizard_note_duplicate, n.card, days, n.group, n.other)
+                    NoteKind.DURING_ACTIVITY -> stringResource(R.string.wizard_note_during, n.group, n.card, days, n.other)
+                }
+                Text(
+                    text + if (who.isNotBlank()) " " + stringResource(R.string.wizard_note_members, who) else "",
+                    fontSize = 14.sp,
+                    color = if (n.kind == NoteKind.REPLACES) AppColors.Ink else AppColors.Change
+                )
+            }
+        }
+    }
+}
+
+/** Viikonpäivät tiiviisti: "ma–pe", "to", "ma, ke, la", "joka päivä". */
+@Composable
+private fun daysText(days: Set<Int>): String {
+    if (days.size == 7) return stringResource(R.string.wizard_days_all)
+    val sorted = days.sorted()
+    val runs = mutableListOf<MutableList<Int>>()
+    sorted.forEach { d -> if (runs.isNotEmpty() && runs.last().last() == d - 1) runs.last() += d else runs += mutableListOf(d) }
+    return runs.joinToString(", ") { r ->
+        when {
+            r.size >= 3 -> dayShort(r.first()).lowercase() + "–" + dayShort(r.last()).lowercase()
+            else -> r.joinToString(", ") { dayShort(it).lowercase() }
+        }
+    }
+}
+

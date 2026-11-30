@@ -7,15 +7,55 @@ package fi.aikapolku.app.data
 
 /**
  * Yhteinen kohta (yleensä ruokailu). [weekday] / [weekend] = kellonaika, null = ei niinä päivinä.
- * [notifyBefore] = muistutus minuuttia ennen, null = ei muistutusta.
+ * [notifyBefore] = muistutus minuuttia ennen, null = ei muistutusta. [days] rajaa viikonpäivät
+ * (1 = ma … 7 = su). [photo] = kortin kuva; tyhjä = valmis kortti [cardId].
  */
 internal data class MealSpec(
     val cardId: String,
     val name: String,
     val weekday: String?,
     val weekend: String?,
-    val notifyBefore: Int? = null
+    val notifyBefore: Int? = null,
+    val days: Set<Int> = UnitSetup.ALL_DAYS,
+    val photo: String = ""
+) {
+    /** Kortin kuva; sama kuva samana päivänä = sama kohta (tarkempi kohdejoukko korvaa). */
+    val cardPhoto: String get() = photo.ifBlank { "builtin:$cardId" }
+}
+
+/** Kohdejoukko (30.11.2026): kenelle yhteiset kohdat tulevat. Koko yksikön kohdat ovat [UnitSpec.meals]. */
+internal sealed interface RoundTarget {
+    /** Alayksikkö [UnitSpec.subUnits]-listan indeksillä. */
+    data class SubUnit(val index: Int) : RoundTarget
+
+    /** Valitut asukkaat omana ryhmänään, esim. "Saunavuoro". */
+    data class Selected(val name: String, val members: Set<String>) : RoundTarget
+}
+
+/** Kohdejoukon yhteiset kohdat. */
+internal data class RoundSpec(val target: RoundTarget, val items: List<MealSpec>)
+
+/** Esikatselun huomio: mikä korvaa minkä tai mahdollinen päällekkäisyys. */
+internal enum class NoteKind {
+    /** Tarkemman joukon kohta korvaa laajemman joukon saman kortin samana päivänä. */
+    REPLACES,
+    /** Sama kortti samana päivänä kahdesta yhtä tarkasta joukosta (molemmat näkyvät). */
+    DUPLICATE,
+    /** Valittujen asukkaiden kohta osuu asukkaan toiminnan ajalle (näkyy silti). */
+    DURING_ACTIVITY
+}
+
+/** [group] = tarkempi joukko, [other] = laajempi joukko tai toiminta, [members] = asukkaat, joita koskee. */
+internal data class SetupNote(
+    val kind: NoteKind,
+    val group: String,
+    val other: String,
+    val card: String,
+    val days: Set<Int>,
+    val members: Set<String>
 )
+
+internal data class UnitBuild(val groups: List<Group>, val notes: List<SetupNote>)
 
 /** Päivän toiminta: nimi, kuva, kokoontumiset (päivä ja aika) ja asukkaat. */
 internal data class ActivitySpec(
@@ -33,11 +73,15 @@ internal data class UnitSpec(
     val subUnits: List<SubUnitSpec>,
     /** Asukkaat suoraan ylimmässä yksikössä (ei alayksikköä). */
     val members: List<String>,
+    /** Koko yksikön yhteiset kohdat. */
     val meals: List<MealSpec>,
-    val activities: List<ActivitySpec>
+    val activities: List<ActivitySpec>,
+    /** Alayksiköiden ja valittujen asukkaiden yhteiset kohdat (tarkempi voittaa). */
+    val rounds: List<RoundSpec> = emptyList()
 )
 
 internal object UnitSetup {
+    val ALL_DAYS: Set<Int> = (1..7).toSet()
     val WEEKDAYS = 1..5
     val WEEKEND = 6..7
 
@@ -51,26 +95,115 @@ internal object UnitSetup {
     )
 
     /** Rakentaa ryhmät: ylin yksikkö (ruokailut), alayksiköt (asukkaat) ja toiminnat. */
-    fun build(spec: UnitSpec, newId: () -> String): List<Group> {
+    fun build(spec: UnitSpec, newId: () -> String): List<Group> = buildWithNotes(spec, newId).groups
+
+    /**
+     * Rakentaa ryhmät ja esikatselun huomiot. Kohdejoukot: koko yksikkö ([UnitSpec.meals]) →
+     * alayksiköt → valitut asukkaat. Tarkempi kohde voittaa: sama kortti samana päivänä
+     * tarkemmasta joukosta korvaa laajemman.
+     */
+    fun buildWithNotes(spec: UnitSpec, newId: () -> String): UnitBuild {
         val topId = newId()
         var n = 0
-        fun meal(m: MealSpec, d: Int, t: String) = WeekEvent(
-            "m${n++}", d, WeekSchedule.WEEK_A, t, EventKind.CARD, cardName = m.name, cardPhoto = "builtin:${m.cardId}",
-            notify = m.notifyBefore != null, notifyBefore = m.notifyBefore ?: 0
-        )
-        val events = spec.meals.flatMap { m ->
-            WEEKDAYS.mapNotNull { d -> m.weekday?.let { t -> meal(m, d, t) } } +
-                WEEKEND.mapNotNull { d -> m.weekend?.let { t -> meal(m, d, t) } }
+        fun itemEvents(items: List<MealSpec>): List<WeekEvent> = items.flatMap { m ->
+            fun event(d: Int, t: String) = WeekEvent(
+                "m${n++}", d, WeekSchedule.WEEK_A, t, EventKind.CARD, cardName = m.name, cardPhoto = m.cardPhoto,
+                notify = m.notifyBefore != null, notifyBefore = m.notifyBefore ?: 0
+            )
+            WEEKDAYS.filter { it in m.days }.mapNotNull { d -> m.weekday?.let { t -> event(d, t) } } +
+                WEEKEND.filter { it in m.days }.mapNotNull { d -> m.weekend?.let { t -> event(d, t) } }
         }
-        val subUnits = spec.subUnits.filter { it.name.isNotBlank() }
+        fun key(e: WeekEvent) = e.day to e.cardPhoto
+        val notes = mutableListOf<SetupNote>()
+        fun note(kind: NoteKind, group: String, other: String, card: String, day: Int, members: Set<String>) {
+            val i = notes.indexOfFirst { it.kind == kind && it.group == group && it.other == other && it.card == card }
+            if (i < 0) notes += SetupNote(kind, group, other, card, setOf(day), members)
+            else notes[i] = notes[i].copy(days = notes[i].days + day, members = notes[i].members + members)
+        }
+
+        val directMembers = spec.members.distinct()
+        // Alayksiköt alkuperäisellä indeksillä (nimettömät pois).
+        val subIndex = spec.subUnits.indices.filter { spec.subUnits[it].name.isNotBlank() }
+        val subEvents = subIndex.associateWith { i ->
+            itemEvents(spec.rounds.filter { (it.target as? RoundTarget.SubUnit)?.index == i }.flatMap { it.items })
+        }.toMutableMap()
+        val subIds = subIndex.associateWith { newId() }
+        val subMembers = subIndex.associateWith { spec.subUnits[it].members.distinct() }
+        val topName = spec.name.trim()
+
+        // 1. Alayksikkö korvaa koko yksikön kohdan.
+        val topEvents = mutableListOf<WeekEvent>()
+        val topExceptions = mutableListOf<MemberException>()
+        itemEvents(spec.meals).forEach { e ->
+            val overriding = subIndex.filter { i -> subEvents.getValue(i).any { key(it) == key(e) } }
+            if (overriding.isEmpty()) { topEvents += e; return@forEach }
+            overriding.forEach { i ->
+                note(NoteKind.REPLACES, spec.subUnits[i].name.trim(), topName, e.cardName, e.day, subMembers.getValue(i).toSet())
+            }
+            if (directMembers.isNotEmpty()) {
+                // Yksikössä asukkaita ilman alayksikköä: kohta pysyy, korvaavien alayksiköiden asukkaille poikkeus.
+                topEvents += e
+                overriding.flatMap { subMembers.getValue(it) }.distinct()
+                    .forEach { m -> topExceptions += MemberException(e.id, m, ExceptionKind.SKIP) }
+            } else {
+                // Kohta siirtyy niille alayksiköille, jotka eivät korvaa sitä (myöhemmin lisätty asukas saa oikean ajan).
+                (subIndex - overriding.toSet()).forEach { i -> subEvents[i] = subEvents.getValue(i) + e.copy(id = "m${n++}") }
+            }
+        }
+
+        // 2. Valitut asukkaat: omat ryhmät; korvaavat laajemman joukon kohdan asukaskohtaisella poikkeuksella.
+        val selected = spec.rounds.mapNotNull { r ->
+            val t = r.target as? RoundTarget.Selected ?: return@mapNotNull null
+            if (t.name.isBlank() || t.members.isEmpty()) return@mapNotNull null
+            Triple(t.name.trim(), t.members.toList().distinct(), itemEvents(r.items))
+        }.filter { it.third.isNotEmpty() }
+        val subExceptions = subIndex.associateWith { mutableListOf<MemberException>() }
+        selected.forEach { (name, members, events) ->
+            events.forEach { e ->
+                members.forEach { m ->
+                    val sub = subIndex.firstOrNull { m in subMembers.getValue(it) }
+                    if (sub != null) subEvents.getValue(sub).filter { key(it) == key(e) }.forEach { b ->
+                        subExceptions.getValue(sub) += MemberException(b.id, m, ExceptionKind.SKIP)
+                        note(NoteKind.REPLACES, name, spec.subUnits[sub].name.trim(), e.cardName, e.day, setOf(m))
+                    }
+                    val inUnit = sub != null || m in directMembers
+                    val skipped = topExceptions.filter { it.memberId == m }.map { it.eventId }.toSet()
+                    if (inUnit) topEvents.filter { key(it) == key(e) && it.id !in skipped }.forEach { b ->
+                        topExceptions += MemberException(b.id, m, ExceptionKind.SKIP)
+                        note(NoteKind.REPLACES, name, topName, e.cardName, e.day, setOf(m))
+                    }
+                }
+            }
+        }
+        // Yhtä tarkat joukot samalle asukkaalle: sama kortti samana päivänä kahdesti.
+        for (a in selected.indices) for (b in a + 1 until selected.size) {
+            val shared = selected[a].second.intersect(selected[b].second.toSet())
+            if (shared.isEmpty()) continue
+            selected[a].third.forEach { e ->
+                if (selected[b].third.any { key(it) == key(e) }) {
+                    note(NoteKind.DUPLICATE, selected[a].first, selected[b].first, e.cardName, e.day, shared)
+                }
+            }
+        }
+
         val top = Group(
             id = topId,
-            name = spec.name.trim(),
-            members = spec.members.distinct(),
-            plan = WeekPlan(events),
+            name = topName,
+            members = directMembers,
+            plan = WeekPlan(topEvents),
+            exceptions = topExceptions.distinct(),
             kind = GroupKind.UNIT
         )
-        val subs = subUnits.map { Group(newId(), it.name.trim(), it.members.distinct(), kind = GroupKind.UNIT, parentId = topId) }
+        val subs = subIndex.map { i ->
+            Group(
+                subIds.getValue(i), spec.subUnits[i].name.trim(), subMembers.getValue(i),
+                plan = WeekPlan(subEvents.getValue(i)), exceptions = subExceptions.getValue(i).distinct(),
+                kind = GroupKind.UNIT, parentId = topId
+            )
+        }
+        val selectedGroups = selected.map { (name, members, events) ->
+            Group(newId(), name, members, plan = WeekPlan(events), kind = GroupKind.GROUP)
+        }
         val activities = spec.activities.filter { a ->
             a.name.isNotBlank() && a.sessions.isNotEmpty() &&
                 a.sessions.all { WeekSchedule.minutesOf(it.end) > WeekSchedule.minutesOf(it.start) }
@@ -84,6 +217,19 @@ internal object UnitSetup {
                 cardPhoto = a.photo
             )
         }
-        return listOf(top) + subs + activities
+        // Valittujen asukkaiden kohta toiminnan aikana: ryhmän kohdat näkyvät aina, joten huomautus.
+        selectedGroups.forEach { g ->
+            g.plan.events.forEach { e ->
+                g.members.forEach { m ->
+                    activities.forEach { act ->
+                        val busy = Units.sessionsFor(act, m, e.day).any { (s, end) ->
+                            WeekSchedule.minutesOf(e.time) in WeekSchedule.minutesOf(s) until WeekSchedule.minutesOf(end)
+                        }
+                        if (busy) note(NoteKind.DURING_ACTIVITY, g.name, act.name, e.cardName, e.day, setOf(m))
+                    }
+                }
+            }
+        }
+        return UnitBuild(listOf(top) + subs + selectedGroups + activities, notes)
     }
 }

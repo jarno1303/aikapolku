@@ -4,6 +4,10 @@ import fi.aikapolku.app.data.ActivitySession
 import fi.aikapolku.app.data.ActivitySpec
 import fi.aikapolku.app.data.ClientDay
 import fi.aikapolku.app.data.GroupKind
+import fi.aikapolku.app.data.MealSpec
+import fi.aikapolku.app.data.NoteKind
+import fi.aikapolku.app.data.RoundSpec
+import fi.aikapolku.app.data.RoundTarget
 import fi.aikapolku.app.data.SubUnitSpec
 import fi.aikapolku.app.data.UnitSetup
 import fi.aikapolku.app.data.UnitSpec
@@ -74,5 +78,115 @@ class UnitSetupTest {
         assertTrue(lunch.notify)
         assertEquals(10, lunch.notifyBefore)
         assertFalse(groups.first().plan.events.first { it.cardName == "breakfast" }.notify)
+    }
+
+    // --- Kohdejoukot (30.11.2026): tarkempi kohde voittaa ---
+
+    private fun dayOf(groups: List<fi.aikapolku.app.data.Group>, m: String, date: LocalDate = monday) =
+        ClientDay(WeekPlan(), Units.groupsFor(groups, m), m).eventsFor(date)
+
+    private val omenaBreakfast = RoundSpec(
+        RoundTarget.SubUnit(0),
+        listOf(MealSpec("breakfast", "breakfast", "07:30", null))
+    )
+
+    @Test
+    fun `alayksikon aamiainen korvaa yksikon aamiaisen vain sen asukkailla`() {
+        val build = UnitSetup.buildWithNotes(spec.copy(rounds = listOf(omenaBreakfast)), ::id)
+        val o2 = dayOf(build.groups, "o2").filter { it.cardName == "breakfast" }
+        assertEquals(listOf("07:30"), o2.map { it.time })
+        val p1 = dayOf(build.groups, "p1").filter { it.cardName == "breakfast" }
+        assertEquals(listOf("08:00"), p1.map { it.time })
+        // Viikonloppuna Omenalla ei omaa aamiaista: yksikön 9.00 pysyy.
+        val sat = dayOf(build.groups, "o2", monday.plusDays(5)).filter { it.cardName == "breakfast" }
+        assertEquals(listOf("09:00"), sat.map { it.time })
+        val note = build.notes.single()
+        assertEquals(NoteKind.REPLACES, note.kind)
+        assertEquals("Omena", note.group)
+        assertEquals("Villa Metsäketo", note.other)
+        assertEquals((1..5).toSet(), note.days)
+    }
+
+    @Test
+    fun `alayksikon korvaus siirtyy muille alayksikoille, joten myohemmin lisatty asukas saa oikean ajan`() {
+        val groups = UnitSetup.build(spec.copy(rounds = listOf(omenaBreakfast)), ::id)
+        val top = groups.first()
+        assertTrue(top.plan.events.none { it.cardName == "breakfast" && it.day in 1..5 })
+        assertTrue(top.exceptions.isEmpty())
+        // Uusi asukas Omenaan ja Päärynään ilman poikkeuksia.
+        val later = groups.map { g ->
+            when (g.name) { "Omena" -> g.copy(members = g.members + "o9"); "Päärynä" -> g.copy(members = g.members + "p9"); else -> g }
+        }
+        assertEquals(listOf("07:30"), dayOf(later, "o9").filter { it.cardName == "breakfast" }.map { it.time })
+        assertEquals(listOf("08:00"), dayOf(later, "p9").filter { it.cardName == "breakfast" }.map { it.time })
+    }
+
+    @Test
+    fun `yksikossa asukkaita ilman alayksikkoa - korvaus asukaskohtaisena poikkeuksena`() {
+        val groups = UnitSetup.build(spec.copy(members = listOf("d1"), rounds = listOf(omenaBreakfast)), ::id)
+        assertEquals(listOf("08:00"), dayOf(groups, "d1").filter { it.cardName == "breakfast" }.map { it.time })
+        assertEquals(listOf("07:30"), dayOf(groups, "o1").filter { it.cardName == "breakfast" }.map { it.time })
+        assertEquals(listOf("08:00"), dayOf(groups, "p1").filter { it.cardName == "breakfast" }.map { it.time })
+    }
+
+    private val sauna = RoundSpec(
+        RoundTarget.Selected("Saunavuoro", setOf("o1", "p1")),
+        listOf(
+            MealSpec("sauna", "Sauna", "18:00", null, days = setOf(4)),
+            MealSpec("evening_snack", "evening_snack", "19:30", null, days = setOf(4))
+        )
+    )
+
+    @Test
+    fun `valitut asukkaat saavat oman kohdan ja korvaavat yksikon saman kortin`() {
+        val build = UnitSetup.buildWithNotes(spec.copy(rounds = listOf(omenaBreakfast, sauna)), ::id)
+        val thursday = monday.plusDays(3)
+        val o1 = dayOf(build.groups, "o1", thursday)
+        assertTrue(o1.any { it.cardName == "Sauna" && it.time == "18:00" })
+        assertEquals(listOf("19:30"), o1.filter { it.cardName == "evening_snack" }.map { it.time })
+        // o2 ei ole saunavuorossa: yksikön iltapala klo 20.
+        val o2 = dayOf(build.groups, "o2", thursday)
+        assertFalse(o2.any { it.cardName == "Sauna" })
+        assertEquals(listOf("20:00"), o2.filter { it.cardName == "evening_snack" }.map { it.time })
+        // Muina päivinä o1:n iltapala on yksikön.
+        assertEquals(listOf("20:00"), dayOf(build.groups, "o1", monday).filter { it.cardName == "evening_snack" }.map { it.time })
+        val group = build.groups.single { it.name == "Saunavuoro" }
+        assertEquals(GroupKind.GROUP, group.kind)
+        assertTrue(build.notes.any { it.kind == NoteKind.REPLACES && it.group == "Saunavuoro" && it.card == "evening_snack" && it.days == setOf(4) })
+    }
+
+    @Test
+    fun `yhta tarkat joukot samalla kortilla - varoitus, molemmat nakyvat`() {
+        val other = RoundSpec(RoundTarget.Selected("Iltaryhmä", setOf("o1")), listOf(MealSpec("evening_snack", "evening_snack", "19:00", null, days = setOf(4))))
+        val build = UnitSetup.buildWithNotes(spec.copy(rounds = listOf(sauna, other)), ::id)
+        val dup = build.notes.single { it.kind == NoteKind.DUPLICATE }
+        assertEquals(setOf("o1"), dup.members)
+        assertEquals(setOf(4), dup.days)
+        assertEquals(2, dayOf(build.groups, "o1", monday.plusDays(3)).count { it.cardName == "evening_snack" })
+    }
+
+    @Test
+    fun `valittujen asukkaiden kohta toiminnan aikana - huomautus`() {
+        val coffee = RoundSpec(RoundTarget.Selected("Kahviryhmä", setOf("o1", "o2")), listOf(MealSpec("snack", "Kahvi", "10:00", null, days = setOf(1))))
+        val build = UnitSetup.buildWithNotes(spec.copy(rounds = listOf(coffee)), ::id)
+        val note = build.notes.single { it.kind == NoteKind.DURING_ACTIVITY }
+        assertEquals(setOf("o1"), note.members)
+        assertEquals("Päivätoiminta", note.other)
+    }
+
+    @Test
+    fun `tyhja tai nimeton valittu joukko ei tee ryhmaa`() {
+        val empty = RoundSpec(RoundTarget.Selected("", setOf("o1")), listOf(MealSpec("sauna", "Sauna", "18:00", null)))
+        val noMembers = RoundSpec(RoundTarget.Selected("X", emptySet()), listOf(MealSpec("sauna", "Sauna", "18:00", null)))
+        val groups = UnitSetup.build(spec.copy(rounds = listOf(empty, noMembers)), ::id)
+        assertTrue(groups.none { it.kind == GroupKind.GROUP })
+    }
+
+    @Test
+    fun `ilman kohdejoukkoja rakenne on ennallaan`() {
+        val groups = UnitSetup.build(spec, ::id)
+        assertEquals(35, groups.first().plan.events.size)
+        assertTrue(groups.filter { it.kind == GroupKind.UNIT }.all { it.exceptions.isEmpty() })
+        assertTrue(groups.drop(1).filter { it.kind == GroupKind.UNIT }.all { it.plan.events.isEmpty() })
     }
 }
