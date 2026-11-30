@@ -33,7 +33,7 @@ Kaikki työ on yhdessä ketjussa; uusin haara sisältää kaikki aiemmat (muutos
 
 | Haara | Sisältö | Tila |
 |---|---|---|
-| `claude/aikapolku-laitetestit-2026-11-30` | **Uusin.** Asukaskierroshaara + puhelintestit KohdejoukkoDeviceTest, YksikonPoistoDeviceTest, AsukaskierrosDeviceTest (oletuslistalla) | **Ajamatta puhelimella** |
+| `claude/aikapolku-laitetestit-2026-11-30` | **Uusin.** Asukaskierroshaara + puhelintestit KohdejoukkoDeviceTest, YksikonPoistoDeviceTest, AsukaskierrosDeviceTest (oletuslistalla) | Puhelintestit OK 30.11. (e8a1893, OnePlus 12R, 3/3, 58 s). Käsin testattavat kohdat kuittaamatta |
 | `varmuus/ennen-laitetestit-20261130` | Pysyvä varmuuskopio (f8486eb), zip PC:n `varmuuskopiot/` | – |
 | `claude/aikapolku-asukaskierros-2026-11-30` | Edellinen. Yksikön poisto + asukaskierros ja B6-kortti | Täysi tarkistus OK 30.11. (d5a0490): 537 testiä, lint 0. **Puhelintestit kuittaamatta** |
 | `varmuus/ennen-asukaskierros-20261130` | Pysyvä varmuuskopio (7fb0316), zip PC:n `varmuuskopiot/` | – |
