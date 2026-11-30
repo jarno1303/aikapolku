@@ -41,7 +41,8 @@ class YksikonPoistoDeviceTest : UiDeviceTest() {
 
         launch(caregiver = true) {
             click(t(R.string.groups_title))
-            click("Poistotesti")
+            // Yksikön rajausrivillä on samanniminen painike ennen listaa: listan rivi on toinen.
+            click("Poistotesti", index = 1)
             clickDescription(t(R.string.groups_actions, "Poistotesti"))
             click(t(R.string.unit_delete))
             // Oletus: yksikkö ja 2 alayksikköä, oma ryhmä Kerho, ei asukkaita. Paja säilyy.
@@ -66,7 +67,8 @@ class YksikonPoistoDeviceTest : UiDeviceTest() {
             click("Tavallinen")
             clickDescription(t(R.string.groups_actions, "Tavallinen"))
             click(t(R.string.groups_delete))
-            // Vahvistusikkunan painike (sama teksti kuin valikossa).
+            // Vahvistusikkunan painike (sama teksti kuin valikossa): odotetaan ikkunan tekstiä ensin.
+            waitText(t(R.string.groups_delete_text))
             click(t(R.string.groups_delete))
             waitReal { GroupStore(ctx).load().none { it.id == "tavallinen" } }
         }
