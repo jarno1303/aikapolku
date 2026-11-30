@@ -24,6 +24,13 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -327,19 +334,28 @@ private fun WeekPane(
 ) {
     val dayNames = stringResource(R.string.planner_day_names).split(',')
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(
-            stringResource(R.string.planner_week_title, plan.residents.size, plan.monday.get(IsoFields.WEEK_OF_WEEK_BASED_YEAR)),
-            fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.semantics { heading() }
-        )
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            TextButton(onClick = { onWeek(weekOffset - 1) }, modifier = Modifier.heightIn(min = 44.dp)) { Text(stringResource(R.string.planner_prev_week)) }
-            TextButton(onClick = { onWeek(weekOffset + 1) }, modifier = Modifier.heightIn(min = 44.dp)) { Text(stringResource(R.string.planner_next_week)) }
+        // Otsikko ja viikon vaihto samalla rivillä: matalalla ruudulla viikolle jää tilaa.
+        val prevLabel = stringResource(R.string.planner_prev_week)
+        val nextLabel = stringResource(R.string.planner_next_week)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                stringResource(R.string.planner_week_title, plan.residents.size, plan.monday.get(IsoFields.WEEK_OF_WEEK_BASED_YEAR)),
+                fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f).semantics { heading() }
+            )
+            IconButton(onClick = { onWeek(weekOffset - 1) }, modifier = Modifier.size(48.dp).semantics { contentDescription = prevLabel }) {
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = null, tint = AppColors.Teal)
+            }
+            IconButton(onClick = { onWeek(weekOffset + 1) }, modifier = Modifier.size(48.dp).semantics { contentDescription = nextLabel }) {
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = AppColors.Teal)
+            }
         }
         if (plan.residents.isEmpty()) {
             Text(stringResource(R.string.planner_pick_residents), color = AppColors.Muted)
             return@Column
         }
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        // Selite yhdellä rivillä (vierii sivuttain), ei vie korkeutta viikolta.
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf(SourceKind.UNIT, SourceKind.SUB_UNIT, SourceKind.GROUP, SourceKind.ACTIVITY, SourceKind.OWN, SourceKind.LEAVE).forEach { k ->
                 Text(sourceLabel(k), fontSize = 12.sp, color = PlannerColors.ink(k),
                     modifier = Modifier.background(PlannerColors.fill(k), RoundedCornerShape(50)).padding(horizontal = 10.dp, vertical = 3.dp))

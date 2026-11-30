@@ -4,8 +4,8 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onFirst
-import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import fi.aikapolku.app.data.EventKind
 import fi.aikapolku.app.data.ExceptionKind
@@ -119,7 +119,8 @@ class SuunnittelutilaDeviceTest : UiDeviceTest() {
             val chip = hasTestTag("planner_item_grp:t-s:sa") and hasClickAction()
             waitFor(chip)
             shot("6-vaaka")
-            nodes(chip).onFirst().performScrollTo().performClick()
+            // Semanttinen napautus: ei vaadi vieritystä sisäkkäisissä vierityksissä (aiempi ajo jumittui).
+            nodes(chip).onFirst().performSemanticsAction(SemanticsActions.OnClick)
             compose.waitForIdle()
             // Ainolla toistuva poikkeus: sauna koskee enää Eeroa.
             waitText(t(R.string.planner_applies, "Eero"))
