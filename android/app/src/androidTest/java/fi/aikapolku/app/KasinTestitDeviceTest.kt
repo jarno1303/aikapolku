@@ -221,8 +221,9 @@ class KasinTestitDeviceTest : UiDeviceTest() {
             assertOnScreen(confirmInDialog, "Poista")
             assertOnScreen(hasText(t(R.string.unit_delete_back)) and hasClickAction() and hasAnyAncestor(isDialog()), "Takaisin")
             // Vahvistussana näppäimistön kanssa: kenttä ja painikkeet näkyvissä.
-            nodes(hasSetTextAction() and hasAnyAncestor(isDialog())).onFirst().performClick()
-            Thread.sleep(1_200)
+            // Kenttä vieritetään näkyviin ennen napautusta (vierityksen alaosassa).
+            nodes(hasSetTextAction() and hasAnyAncestor(isDialog())).onFirst().performScrollTo().performClick()
+            Thread.sleep(1_500)
             shot("p4-poisto-nappaimisto")
             assertOnScreen(confirmInDialog, "Poista näppäimistön kanssa")
             assertOnScreen(hasSetTextAction() and hasAnyAncestor(isDialog()), "vahvistussanan kenttä")
