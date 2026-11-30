@@ -140,6 +140,8 @@ abstract class UiDeviceTest {
     protected fun clickDescription(description: String) {
         val m = hasContentDescription(description) and hasClickAction()
         waitFor(m)
+        // Näkyviin ennen napautusta (esim. vaakatilassa sivu voi olla vieritetty alas).
+        runCatching { nodes(m).onFirst().performScrollTo() }
         nodes(m).onFirst().performClick()
         compose.waitForIdle()
         Thread.sleep(400)
