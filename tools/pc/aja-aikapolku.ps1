@@ -28,7 +28,7 @@ param(
     [switch]$laitetesti,
     [switch]$kuvat,
     [switch]$kaksiLaitetta,
-    [string]$laitetestit = "EnsinSittenLisaaikaDeviceTest,PaivaohjelmaLisaaikaDeviceTest,MuutoskorttiDeviceTest,ProgramDayDeviceTest,EnnakkoaaniDeviceTest,KuvaJaKelloDeviceTest,YhteysDeviceTest,KohdejoukkoDeviceTest,YksikonPoistoDeviceTest,AsukaskierrosDeviceTest"
+    [string]$laitetestit = "EnsinSittenLisaaikaDeviceTest,PaivaohjelmaLisaaikaDeviceTest,MuutoskorttiDeviceTest,ProgramDayDeviceTest,EnnakkoaaniDeviceTest,KuvaJaKelloDeviceTest,YhteysDeviceTest,KohdejoukkoDeviceTest,YksikonPoistoDeviceTest,AsukaskierrosDeviceTest,KasinTestitDeviceTest"
 )
 $repo  = "$env:USERPROFILE\AndroidStudioProjects\AikaPolku"
 $wt    = "$env:USERPROFILE\AndroidStudioProjects\AikaPolku-tarkistus"
@@ -254,6 +254,13 @@ if ($laitetesti -and $code -eq 0) {
         $virheKuvat = @(Get-ChildItem "$logs\kuvat\*-VIRHE.png" -ErrorAction SilentlyContinue).Count
         "kuvat=$okKuvat virheet=$virheKuvat" | Out-File "$logs\tulos.txt" -Append -Encoding utf8
         Write-Host "Kuvat: $okKuvat kpl kansiossa $kuvaKansio (epäonnistuneita $virheKuvat)." -ForegroundColor Cyan
+    }
+    # Vaakatilan kuvat (KasinTestitDeviceTest): PC:lle tarkistuskansioon ja puhelimesta pois.
+    $vaakaLista = & $adb shell ls /sdcard/Pictures/AikaPolku-vaaka 2>$null
+    if ($vaakaLista -and "$vaakaLista" -notmatch 'No such file') {
+        & $adb pull /sdcard/Pictures/AikaPolku-vaaka "$logs" 2>&1 | Out-File "$logs\vaaka-haku.txt" -Encoding utf8
+        & $adb shell rm -r /sdcard/Pictures/AikaPolku-vaaka | Out-Null
+        Write-Host "Vaakatilan kuvat: $logs\AikaPolku-vaaka" -ForegroundColor Cyan
     }
     & $adb shell screencap -p /sdcard/aikapolku-loppu.png | Out-Null
     & $adb pull /sdcard/aikapolku-loppu.png "$logs\laitetesti-loppu.png" 2>$null | Out-Null

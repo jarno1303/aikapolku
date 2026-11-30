@@ -69,13 +69,20 @@ abstract class UiDeviceTest {
         return ids
     }
 
-    /** Sovellus käyntiin roolissa; [block] ajetaan avoimessa näkymässä. */
-    protected fun launch(caregiver: Boolean, block: () -> Unit) {
+    /** Komento puhelimen shellissä (luvat, kuvakaappaukset). */
+    protected fun shell(command: String): String {
+        val pfd = instrumentation.uiAutomation.executeShellCommand(command)
+        return android.os.ParcelFileDescriptor.AutoCloseInputStream(pfd).use { String(it.readBytes()) }
+    }
+
+    /** Sovellus käyntiin roolissa; [block] ajetaan avoimessa näkymässä. [landscape] = vaakatila. */
+    protected fun launch(caregiver: Boolean, landscape: Boolean = false, block: () -> Unit) {
         if (caregiver) RoleSession.toCaregiver() else RoleSession.toClient()
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity {
                 it.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-                it.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                it.requestedOrientation = if (landscape) android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+                else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
             }
             compose.waitForIdle()
             Thread.sleep(800)

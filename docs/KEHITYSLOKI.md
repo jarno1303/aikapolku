@@ -558,4 +558,5 @@
 ## 30.11.2026 – Puhelintestit uusille toiminnoille
 - Varmuuskopio: `varmuus/ennen-laitetestit-20261130` (f8486eb) ja zip PC:lle; PC:n skriptistä kopio `aja-aikapolku.ps1.ennen-laitetestit-20261130`.
 - `UiDeviceTest` (yhteinen pohja: tiedot talteen ja palautus, testitila, apufunktiot), `KohdejoukkoDeviceTest`, `YksikonPoistoDeviceTest`, `AsukaskierrosDeviceTest`; lisätty skriptin oletuslistaan (repo ja PC:n kopio).
+- KasinTestitDeviceTest: muistutus saapuu ilmoituksena (oma meno 3 min päähän, odotus enintään 4 min), asukaskierroksen äänitys tallentuu (mikrofonilupa adb:llä), vaakatilan kuvakaappaukset (ohjattu aloitus, poisto, asukaskierros) → skripti hakee kansioon `AikaPolku-vaaka`. Kamera jää käsin. Skriptiin vaakakuvien haku (repo ja PC:n kopio; vanha talteen `aja-aikapolku.ps1.ennen-kasintestit-20261130`).
 
