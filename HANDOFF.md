@@ -33,6 +33,8 @@ Kaikki työ on yhdessä ketjussa; uusin haara sisältää kaikki aiemmat (muutos
 
 | Haara | Sisältö | Tila |
 |---|---|---|
+| `main` | **30.11.2026 yhdistetty** vaakatilahaaraan saakka (24f5f8e, pikakelaus). Täysi tarkistus mainista ajamatta | – |
+| `varmuus/main-ennen-yhdistamista-20261130` | Pysyvä varmuuskopio mainista ennen yhdistämistä (6e44e22) | – |
 | `claude/aikapolku-vaakatila-2026-11-30` | **Uusin.** + vaakatila: ohjaajan rooli sivun yläpalkkiin (matala ruutu), asukaskierroksen tarjous ja yksikön poisto koko näytön ikkunana (`AdaptiveAlertDialog`, näppäimistön kanssa yksi rivi) | Täysi tarkistus OK 30.11. (88fe201: 537 testiä, lint 0). Puhelintestit OK (444b51c, 3/3: poisto, asukaskierros, vaakatilan kuvat ja ruudun rajat) |
 | `varmuus/ennen-vaakatila-20261130` | Pysyvä varmuuskopio (b8d418e), zip PC:n `varmuuskopiot/` | – |
 | `claude/aikapolku-kasintestit-2026-11-30` | Edellinen. + KasinTestitDeviceTest: muistutuksen saapuminen, äänitys, vaakatilan kuvat (`tarkistukset\<aika>\AikaPolku-vaaka`) | Puhelintestit OK 30.11. (b8d418e): muistutus (ilmoitukset piti kytkeä päälle puhelimesta), äänitys, vaakakuvat. Kamera käsin |
