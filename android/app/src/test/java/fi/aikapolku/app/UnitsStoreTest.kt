@@ -32,6 +32,21 @@ class UnitsStoreTest {
     }
 
     @Test
+    fun `kohdejoukon korvaukset sailyvat tallennuksessa`() {
+        val groups = listOf(
+            Group(
+                "villa", "Villa Metsäketo", kind = GroupKind.UNIT,
+                exceptions = listOf(
+                    fi.aikapolku.app.data.MemberException("m1", "a", fi.aikapolku.app.data.ExceptionKind.SKIP, source = "sauna"),
+                    fi.aikapolku.app.data.MemberException("m2", "b", fi.aikapolku.app.data.ExceptionKind.SKIP)
+                )
+            ),
+            Group("sauna", "Saunavuoro", listOf("a"), kind = GroupKind.GROUP, overrides = true)
+        )
+        assertEquals(groups, GroupStore.decode(GroupStore.encode(groups)))
+    }
+
+    @Test
     fun `vanha tallennus ilman uusia kenttia on ryhma`() {
         val old = """{"version":1,"groups":[{"id":"g","name":"Tammi","members":["m"],"plan":{"events":[]},"exceptions":[]}]}"""
         val g = GroupStore.decode(old).single()

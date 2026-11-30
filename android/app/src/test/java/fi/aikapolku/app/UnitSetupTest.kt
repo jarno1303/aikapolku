@@ -225,11 +225,10 @@ class UnitSetupTest {
     }
 
     @Test
-    fun `korvaus on idempotentti ja kulkee tallennusmuodossa`() {
+    fun `korvaus on idempotentti`() {
         val groups = UnitSetup.build(spec.copy(rounds = listOf(sauna)), ::id)
         assertEquals(groups, fi.aikapolku.app.data.UnitOverrides.reconcile(groups))
-        val decoded = fi.aikapolku.app.data.GroupStore.decode(fi.aikapolku.app.data.GroupStore.encode(groups))
-        assertEquals(groups, decoded)
+        // Tallennusmuoto (JSON) testataan Robolectricilla: UnitsStoreTest.
     }
 }
 
