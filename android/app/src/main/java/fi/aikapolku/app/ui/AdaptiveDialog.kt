@@ -67,7 +67,10 @@ internal fun AdaptiveAlertDialog(
     val role = LocalCompactRoleBar.current?.content
     Dialog(
         onDismissRequest = onDismissRequest,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        // Ikkuna koko näytölle reunasta reunaan; järjestelmäalueet ja näppäimistö väistetään itse
+        // (windowInsetsPadding). Ilman tätä ikkuna siirtyi tilarivin ja kameran verran ja painikkeet
+        // jäivät osin ruudun ulkopuolelle (laitetesti 30.11.2026).
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
     ) {
         Surface(
             modifier = Modifier.fillMaxSize(),

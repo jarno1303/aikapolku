@@ -3,6 +3,7 @@ package fi.aikapolku.app
 import android.app.NotificationManager
 import android.content.Context
 import android.os.SystemClock
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
@@ -200,7 +201,8 @@ class KasinTestitDeviceTest : UiDeviceTest() {
             waitText(t(R.string.round_offer_text))
             shot("r0-kierroksen-tarjous")
             // Vaakatilassa nimet näkyvät heti (ennen 30.11.2026 ne jäivät ikkunan alle piiloon).
-            compose.onAllNodes(hasTestTag(fi.aikapolku.app.week.ROUND_OFFER_PICK_TAG) and hasAnyAncestor(isDialog())).onFirst().assertIsDisplayed()
+            assertOnScreen(hasTestTag(fi.aikapolku.app.week.ROUND_OFFER_PICK_TAG) and hasAnyAncestor(isDialog()), "nimi")
+            assertOnScreen(hasText(t(R.string.round_later)) and hasClickAction() and hasAnyAncestor(isDialog()), "Myöhemmin")
             click(t(R.string.round_later))
 
             // Yksikön poisto: valinnat ja vahvistus (perutaan).
@@ -209,18 +211,21 @@ class KasinTestitDeviceTest : UiDeviceTest() {
             click(t(R.string.unit_delete))
             waitText(t(R.string.unit_delete_continue))
             shot("p1-poisto-valinnat")
+            assertOnScreen(hasText(t(R.string.unit_delete_continue)) and hasClickAction() and hasAnyAncestor(isDialog()), "Jatka")
             click(t(R.string.unit_delete_residents))
             shot("p2-poisto-asukkaat")
             click(t(R.string.unit_delete_continue))
             waitText(t(R.string.unit_delete_confirm_title))
             shot("p3-poisto-vahvistus")
             val confirmInDialog = hasText(t(R.string.unit_delete_confirm)) and hasClickAction() and hasAnyAncestor(isDialog())
-            nodes(confirmInDialog).onFirst().assertIsDisplayed()
+            assertOnScreen(confirmInDialog, "Poista")
+            assertOnScreen(hasText(t(R.string.unit_delete_back)) and hasClickAction() and hasAnyAncestor(isDialog()), "Takaisin")
             // Vahvistussana näppäimistön kanssa: kenttä ja painikkeet näkyvissä.
             nodes(hasSetTextAction() and hasAnyAncestor(isDialog())).onFirst().performClick()
             Thread.sleep(1_200)
             shot("p4-poisto-nappaimisto")
-            nodes(confirmInDialog).onFirst().assertIsDisplayed()
+            assertOnScreen(confirmInDialog, "Poista näppäimistön kanssa")
+            assertOnScreen(hasSetTextAction() and hasAnyAncestor(isDialog()), "vahvistussanan kenttä")
             click(t(R.string.unit_delete_back))
             click(t(R.string.cancel))
 
@@ -264,5 +269,21 @@ class KasinTestitDeviceTest : UiDeviceTest() {
         Thread.sleep(300)
         assertEquals("Asiakkaaksi-painikkeita", 1, nodes(m).fetchSemanticsNodes().size)
         nodes(m).onFirst().assertIsDisplayed()
+    }
+
+    /**
+     * Koko painike ruudun sisällä (assertIsDisplayed ei huomaa, jos ikkuna itse on osin ruudun
+     * ulkopuolella). Ruudun koko: `wm size` (luonnollinen pystyasento), vaakatasossa päinvastoin.
+     */
+    private fun assertOnScreen(m: SemanticsMatcher, what: String) {
+        waitFor(m)
+        val node = nodes(m).onFirst().fetchSemanticsNode()
+        val nums = Regex("(\\d+)x(\\d+)").findAll(shell("wm size")).lastOrNull()?.groupValues
+            ?: error("wm size ei vastannut")
+        val w = maxOf(nums[1].toInt(), nums[2].toInt())
+        val h = minOf(nums[1].toInt(), nums[2].toInt())
+        val p = node.positionOnScreen
+        val inside = p.x >= -1f && p.y >= -1f && p.x + node.size.width <= w + 1 && p.y + node.size.height <= h + 1
+        assertTrue("$what ei mahdu ruudulle: x=${p.x.toInt()} y=${p.y.toInt()} koko=${node.size} ruutu=${w}x$h", inside)
     }
 }

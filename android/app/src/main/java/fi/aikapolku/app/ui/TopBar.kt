@@ -100,8 +100,8 @@ internal fun AppTopBar(
                 }
             }
             if (inline != null) {
-                // Rooli enintään puolet rivistä: otsikko ei katoa kapealla matalalla ruudulla.
-                Box(Modifier.weight(1f, fill = false)) { inline() }
+                // Rooli enintään 60 % rivistä: otsikko ei katoa kapealla matalalla ruudulla.
+                Box(Modifier.weight(1.5f, fill = false)) { inline() }
             }
         }
     }

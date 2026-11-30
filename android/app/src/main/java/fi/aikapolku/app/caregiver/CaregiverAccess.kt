@@ -335,7 +335,7 @@ private fun CaregiverRoleInline(remainingMs: Long?, onClient: () -> Unit) {
     val context = LocalContext.current
     val revision = fi.aikapolku.app.profiles.ProfileSession.revision
     val client = remember(revision) { fi.aikapolku.app.data.ProfileStore.current(context).name }
-    Row(modifier = Modifier.widthIn(max = 400.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier = Modifier.widthIn(max = 460.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(AppIcons.LockOpen, contentDescription = null, tint = RoleColors.caregiverAccent, modifier = Modifier.padding(start = 8.dp).size(18.dp))
         Text(
             stringResource(R.string.role_caregiver_bar) + remainingText(remainingMs) +
