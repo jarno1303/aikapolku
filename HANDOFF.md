@@ -33,7 +33,7 @@ Kaikki työ on yhdessä ketjussa; uusin haara sisältää kaikki aiemmat (muutos
 
 | Haara | Sisältö | Tila |
 |---|---|---|
-| `claude/aikapolku-suunnittelutila-2026-11-30` | **Uusin.** Mainista: suunnittelutila (usean asukkaan viikko, nimetyt joukot, vaikutus ennen tallennusta), SuunnittelutilaDeviceTest | **Ajamatta** |
+| `claude/aikapolku-suunnittelutila-2026-11-30` | **Uusin.** Mainista: suunnittelutila (usean asukkaan viikko, nimetyt joukot, vaikutus ennen tallennusta), SuunnittelutilaDeviceTest | Täysi tarkistus OK 30.11. (6b74cab: 546 testiä, lint 0). Puhelintesti OK (a7dc97b, 31 s). Tabletilla ajamatta |
 | `varmuus/ennen-suunnittelutila-20261130` | Pysyvä varmuuskopio (3106db8), zip PC:n `varmuuskopiot/` | – |
 | `main` | **30.11.2026 yhdistetty** vaakatilahaaraan saakka (24f5f8e, pikakelaus). Täysi tarkistus OK 30.11. (e665573): 537 yksikkötestiä, lint 0 virhettä, puhelintestit 15/15 (OnePlus 12R, 818 s) | Kamera ja HANDOFFin käsin tehtävät listat kuittaamatta |
 | `varmuus/main-ennen-yhdistamista-20261130` | Pysyvä varmuuskopio mainista ennen yhdistämistä (6e44e22) | – |
