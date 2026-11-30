@@ -28,7 +28,7 @@ param(
     [switch]$laitetesti,
     [switch]$kuvat,
     [switch]$kaksiLaitetta,
-    [string]$laitetestit = "EnsinSittenLisaaikaDeviceTest,PaivaohjelmaLisaaikaDeviceTest,MuutoskorttiDeviceTest,ProgramDayDeviceTest,EnnakkoaaniDeviceTest,KuvaJaKelloDeviceTest,YhteysDeviceTest"
+    [string]$laitetestit = "EnsinSittenLisaaikaDeviceTest,PaivaohjelmaLisaaikaDeviceTest,MuutoskorttiDeviceTest,ProgramDayDeviceTest,EnnakkoaaniDeviceTest,KuvaJaKelloDeviceTest,YhteysDeviceTest,KohdejoukkoDeviceTest,YksikonPoistoDeviceTest,AsukaskierrosDeviceTest"
 )
 $repo  = "$env:USERPROFILE\AndroidStudioProjects\AikaPolku"
 $wt    = "$env:USERPROFILE\AndroidStudioProjects\AikaPolku-tarkistus"

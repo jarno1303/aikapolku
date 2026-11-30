@@ -555,3 +555,7 @@
 - Tarkastaja (kaksi kierrosta): ei käännösvirheitä. Korjattu mm. yläpalkin takaisin-nuoli (tallentaa), roolinvaihto vie aina aloitukseen (asukas ei näe ohjaajan sivuja), avauspyyntö kulutetaan heti, B6-muutokset vaativat nimikirjaimet ja kirjautuvat lokiin, itse tehtävät asetukset puskurissa (Peruuta ei muuta), kortit oikealta asukkaalta, mieluisat vierityksessä, muutosten näkymisen oletus omalla avaimella, tallennus vain muuttuneille kentille.
 - Tallennus `ProfileScope.RESIDENT` (poistuu asukkaan mukana, varmuuskopioon ja vientiin, ei asukkaan puhelimeen). Testit `ResidentRoundTest` (8, JVM), `ResidentInfoStoreTest` (Robolectric).
 
+## 30.11.2026 – Puhelintestit uusille toiminnoille
+- Varmuuskopio: `varmuus/ennen-laitetestit-20261130` (f8486eb) ja zip PC:lle; PC:n skriptistä kopio `aja-aikapolku.ps1.ennen-laitetestit-20261130`.
+- `UiDeviceTest` (yhteinen pohja: tiedot talteen ja palautus, testitila, apufunktiot), `KohdejoukkoDeviceTest`, `YksikonPoistoDeviceTest`, `AsukaskierrosDeviceTest`; lisätty skriptin oletuslistaan (repo ja PC:n kopio).
+
