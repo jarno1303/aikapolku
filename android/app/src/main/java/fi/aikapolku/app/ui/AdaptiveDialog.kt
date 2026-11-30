@@ -83,9 +83,13 @@ internal fun AdaptiveAlertDialog(
             color = AlertDialogDefaults.containerColor,
             contentColor = AlertDialogDefaults.textContentColor
         ) {
+            // Näppäimistö auki (vaakatilassa se vie noin 2/3 korkeudesta): rooli ja otsikko piiloon,
+            // painikkeet sisällön viereen samalle riville näppäimistön yläpuolelle. Rakenne pysyy
+            // samana (sisällön paikka ei vaihdu), jotta kirjoituskenttä ei menetä kohdistusta.
+            val imeOpen = WindowInsets.isImeVisible
             Column(Modifier.fillMaxSize()) {
                 // Ohjaajan rooli ja "Asiakkaaksi" näkyvät myös ikkunan ollessa auki (ikkuna peittää palkit).
-                if (role != null) {
+                if (role != null && !imeOpen) {
                     Surface(color = fi.aikapolku.app.caregiver.RoleColors.caregiverBar, modifier = Modifier.fillMaxWidth()) {
                         Row(
                             modifier = Modifier
@@ -97,21 +101,20 @@ internal fun AdaptiveAlertDialog(
                         ) { role() }
                     }
                 }
-                // Sisältö vasemmalla, painikkeet oikealla allekkain: matalalla ruudulla sisällölle
-                // jää korkeutta myös näppäimistön ollessa auki (otsikko piiloon kirjoitettaessa).
-                val imeOpen = WindowInsets.isImeVisible
+                // Sisältö vasemmalla, painikkeet oikealla.
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f)
                         .windowInsetsPadding(
-                            if (role != null) WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
+                            if (role != null && !imeOpen) WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
                             else WindowInsets.safeDrawing
                         )
                         .wrapContentWidth(Alignment.CenterHorizontally)
                         .widthIn(max = Adaptive.MAX_CONTENT_WIDTH + 200.dp)
-                        .padding(horizontal = 24.dp, vertical = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(16.dp)
+                        .padding(horizontal = 24.dp, vertical = if (imeOpen) 4.dp else 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    verticalAlignment = if (imeOpen) Alignment.CenterVertically else Alignment.Top
                 ) {
                     Column(
                         modifier = Modifier.weight(1f).fillMaxHeight(),
@@ -130,13 +133,21 @@ internal fun AdaptiveAlertDialog(
                             }
                         }
                     }
-                    Column(
-                        modifier = Modifier.widthIn(min = 140.dp, max = 220.dp).fillMaxHeight(),
-                        verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.Bottom),
-                        horizontalAlignment = Alignment.End
-                    ) {
-                        confirmButton()
-                        dismissButton?.invoke()
+                    if (imeOpen) {
+                        // Vierekkäin: kaksi painiketta allekkain ei mahdu näppäimistön yläpuolelle.
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            dismissButton?.invoke()
+                            confirmButton()
+                        }
+                    } else {
+                        Column(
+                            modifier = Modifier.widthIn(min = 140.dp, max = 220.dp).fillMaxHeight(),
+                            verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.Bottom),
+                            horizontalAlignment = Alignment.End
+                        ) {
+                            confirmButton()
+                            dismissButton?.invoke()
+                        }
                     }
                 }
             }
@@ -163,6 +174,10 @@ private fun FullScreenDialogWindow() {
             attrs.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
         }
         window.attributes = attrs
+        // Ikkuna ei siirry näppäimistön tieltä (adjustPan vei painikkeet ruudun yläreunan yli);
+        // sisältö väistää näppäimistön itse (WindowInsets.ime osana safeDrawing-reunusta).
+        @Suppress("DEPRECATION")
+        window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         onDispose { }
     }
 }
