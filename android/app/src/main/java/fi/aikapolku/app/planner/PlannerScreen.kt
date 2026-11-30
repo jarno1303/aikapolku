@@ -185,7 +185,7 @@ internal fun PlannerScreen(store: PlannerStore? = null) {
                 week(Modifier.weight(1f).fillMaxHeight(), true)
                 detail(Modifier.width(300.dp).fillMaxHeight())
             }
-        } else if (maxWidth >= 700.dp) {
+        } else if (maxWidth >= 600.dp) {
             // Tabletti pystyssä / puhelin vaakatasossa: viikko ja vasemmalla puu tai valitun kohdan tiedot.
             val showDetail = pane == PlannerPane.DETAIL && focusKey != null
             if (showDetail) {
@@ -193,7 +193,7 @@ internal fun PlannerScreen(store: PlannerStore? = null) {
                 androidx.activity.compose.BackHandler { pane = PlannerPane.WEEK }
             }
             Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Column(Modifier.width(290.dp).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(Modifier.width(260.dp).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (showDetail) {
                         TextButton(onClick = { pane = PlannerPane.WEEK }, modifier = Modifier.heightIn(min = 48.dp)) {
                             Text(stringResource(R.string.planner_back_to_tree))
@@ -327,11 +327,11 @@ private fun WeekPane(
 ) {
     val dayNames = stringResource(R.string.planner_day_names).split(',')
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            stringResource(R.string.planner_week_title, plan.residents.size, plan.monday.get(IsoFields.WEEK_OF_WEEK_BASED_YEAR)),
+            fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.semantics { heading() }
+        )
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(
-                stringResource(R.string.planner_week_title, plan.residents.size, plan.monday.get(IsoFields.WEEK_OF_WEEK_BASED_YEAR)),
-                fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f).semantics { heading() }, maxLines = 2
-            )
             TextButton(onClick = { onWeek(weekOffset - 1) }, modifier = Modifier.heightIn(min = 44.dp)) { Text(stringResource(R.string.planner_prev_week)) }
             TextButton(onClick = { onWeek(weekOffset + 1) }, modifier = Modifier.heightIn(min = 44.dp)) { Text(stringResource(R.string.planner_next_week)) }
         }
