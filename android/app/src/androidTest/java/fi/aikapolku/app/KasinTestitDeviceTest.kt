@@ -73,7 +73,7 @@ class KasinTestitDeviceTest : UiDeviceTest() {
         val diag = "ilmoitukset=${nm.areNotificationsEnabled()} tarkat=$exact seuraava=$next" +
             (if (grant.isNotBlank()) " pm grant: $grant" else "")
         // Ilmoitukset estetty puhelimen asetuksista: testi ei voi ohittaa käyttäjän valintaa.
-        org.junit.Assume.assumeTrue("AikaPolun ilmoitukset ovat pois päältä puhelimen asetuksista ($diag)", nm.areNotificationsEnabled())
+        assertTrue("AikaPolun ilmoitukset ovat pois päältä puhelimen asetuksista: Asetukset → Sovellukset → AikaPolku → Ilmoitukset ($diag)", nm.areNotificationsEnabled())
         android.util.Log.i("AikaPolkuTesti", "Muistutustesti klo $time: $diag")
         // Näyttö pysyy päällä odotuksen ajan (ei virransäästötilaa); asetus palautetaan.
         val stayOn = shell("settings get global stay_on_while_plugged_in").trim()
