@@ -328,7 +328,7 @@ private fun remainingText(remainingMs: Long?): String = remainingMs?.let {
 
 /**
  * Ohjaajan tila sivun yläpalkin oikeassa reunassa (puhelin vaakatasossa, 30.11.2026): sama tieto
- * kuin erillisessä palkissa yhdellä rivillä, "Asiakkaaksi" aina näkyvissä.
+ * kuin erillisessä palkissa yhdellä rivillä ("OHJAAJAN TILA · Aino"), "Asiakkaaksi" aina näkyvissä.
  */
 @Composable
 private fun CaregiverRoleInline(remainingMs: Long?, onClient: () -> Unit) {
@@ -339,7 +339,7 @@ private fun CaregiverRoleInline(remainingMs: Long?, onClient: () -> Unit) {
         Icon(AppIcons.LockOpen, contentDescription = null, tint = RoleColors.caregiverAccent, modifier = Modifier.padding(start = 8.dp).size(18.dp))
         Text(
             stringResource(R.string.role_caregiver_bar) + remainingText(remainingMs) +
-                if (client.isNotBlank()) " · " + stringResource(R.string.role_client_name, client) else "",
+                if (client.isNotBlank()) " · $client" else "",
             modifier = Modifier.padding(start = 6.dp).weight(1f, fill = false).semantics(mergeDescendants = true) {},
             color = Color.White,
             fontWeight = FontWeight.Bold,

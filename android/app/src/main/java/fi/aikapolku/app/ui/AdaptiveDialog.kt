@@ -28,6 +28,11 @@ import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.window.DialogWindowProvider
+import android.os.Build
+import android.view.WindowManager
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -72,6 +77,7 @@ internal fun AdaptiveAlertDialog(
         // jäivät osin ruudun ulkopuolelle (laitetesti 30.11.2026).
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
     ) {
+        FullScreenDialogWindow()
         Surface(
             modifier = Modifier.fillMaxSize(),
             color = AlertDialogDefaults.containerColor,
@@ -135,5 +141,28 @@ internal fun AdaptiveAlertDialog(
                 }
             }
         }
+    }
+}
+
+/**
+ * Ikkunan kehys koko näytölle (laitetesti 30.11.2026): Androidin ikkuna väisti oletuksena tilarivin
+ * ja kameran kohdan, mutta sisältö mitoitettiin koko näytön kokoiseksi, jolloin oikea ja ala reuna
+ * jäivät ruudun ulkopuolelle. Kehys koko näytölle, sisältö väistää alueet itse (windowInsetsPadding).
+ */
+@Composable
+private fun FullScreenDialogWindow() {
+    val window = (LocalView.current.parent as? DialogWindowProvider)?.window ?: return
+    DisposableEffect(window) {
+        window.setLayout(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT)
+        val attrs = window.attributes
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            attrs.fitInsetsTypes = 0
+            attrs.fitInsetsSides = 0
+            attrs.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            attrs.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+        }
+        window.attributes = attrs
+        onDispose { }
     }
 }
