@@ -18,6 +18,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.selection.triStateToggleable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Checkbox
@@ -128,20 +131,23 @@ internal fun PlannerScreen(store: PlannerStore? = null) {
     var focusDay by rememberSaveable { mutableIntStateOf(LocalDate.now().dayOfWeek.value) }
     var focusKey by rememberSaveable { mutableStateOf<String?>(null) }
     var pane by rememberSaveable { mutableStateOf(PlannerPane.TREE) }
-    var adding by remember { mutableStateOf(false) }
+    var adding by rememberSaveable { mutableStateOf(false) }
     var pending by remember { mutableStateOf<PendingChange?>(null) }
 
     val plan = remember(groups, selected, monday, rev) {
-        Planner.week(selected, groups, planner.ownPlans(selected), monday, nameOf = planner::nameOf, leaves = planner.leaves())
+        Planner.week(selected, groups, planner.ownPlans(selected), monday, nameOf = planner::nameOf,
+            leaves = planner.leaves(), leaveTitle = planner::leaveTitle)
     }
-    fun weekWith(after: List<Group>) =
-        Planner.week(selected, after, planner.ownPlans(selected), monday, nameOf = planner::nameOf, leaves = planner.leaves())
+    // Vaikutus lasketaan kaikille asukkaille: muutos voi koskea myös valitsemattomia (esim. yläyksikön kohta).
+    fun weekOf(ids: List<String>, gs: List<Group>) =
+        Planner.week(ids, gs, planner.ownPlans(ids), monday, nameOf = planner::nameOf, leaves = planner.leaves(), leaveTitle = planner::leaveTitle)
     fun propose(title: String, after: List<Group>) {
-        pending = PendingChange(title, after, Planner.impact(plan, weekWith(after)))
+        val everyone = residents.map { it.id }
+        pending = PendingChange(title, after, Planner.impact(weekOf(everyone, groups), weekOf(everyone, after)))
     }
 
     pending?.let { p ->
-        ImpactDialog(p, names, plan, onDismiss = { pending = null }) {
+        ImpactDialog(p, names, selected, onDismiss = { pending = null }) {
             planner.saveGroups(p.after)
             pending = null
             rev++
@@ -172,11 +178,30 @@ internal fun PlannerScreen(store: PlannerStore? = null) {
     }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        if (maxWidth >= 840.dp) {
+        if (maxWidth >= 1100.dp) {
+            // Iso tabletti / tietokone: kolme palaa rinnakkain.
             Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 tree(Modifier.width(220.dp).fillMaxHeight())
                 week(Modifier.weight(1f).fillMaxHeight(), true)
                 detail(Modifier.width(300.dp).fillMaxHeight())
+            }
+        } else if (maxWidth >= 700.dp) {
+            // Tabletti pystyssä / puhelin vaakatasossa: viikko ja vasemmalla puu tai valitun kohdan tiedot.
+            val showDetail = pane == PlannerPane.DETAIL && focusKey != null
+            if (showDetail) {
+                BackOverride { pane = PlannerPane.WEEK }
+                androidx.activity.compose.BackHandler { pane = PlannerPane.WEEK }
+            }
+            Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(Modifier.width(290.dp).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (showDetail) {
+                        TextButton(onClick = { pane = PlannerPane.WEEK }, modifier = Modifier.heightIn(min = 48.dp)) {
+                            Text(stringResource(R.string.planner_back_to_tree))
+                        }
+                        detail(Modifier.fillMaxWidth().weight(1f))
+                    } else tree(Modifier.fillMaxWidth().weight(1f))
+                }
+                week(Modifier.weight(1f).fillMaxHeight(), true)
             }
         } else {
             // Puhelin: yksi pala kerrallaan; takaisin-nuoli palaa edelliseen palaan.
@@ -262,7 +287,7 @@ private fun UnitBlock(
     }
     Row(
         Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(start = (depth * 12).dp)
-            .toggleable(value = state == ToggleableState.On, enabled = ids.isNotEmpty(), role = Role.Checkbox) { toggle(ids, it) },
+            .triStateToggleable(state = state, enabled = ids.isNotEmpty(), role = Role.Checkbox) { toggle(ids, state != ToggleableState.On) },
         verticalAlignment = Alignment.CenterVertically
     ) {
         TriStateCheckbox(state = state, onClick = null)
@@ -315,16 +340,23 @@ private fun WeekPane(
             return@Column
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            listOf(SourceKind.UNIT, SourceKind.SUB_UNIT, SourceKind.GROUP, SourceKind.ACTIVITY, SourceKind.OWN).forEach { k ->
+            listOf(SourceKind.UNIT, SourceKind.SUB_UNIT, SourceKind.GROUP, SourceKind.ACTIVITY, SourceKind.OWN, SourceKind.LEAVE).forEach { k ->
                 Text(sourceLabel(k), fontSize = 12.sp, color = PlannerColors.ink(k),
                     modifier = Modifier.background(PlannerColors.fill(k), RoundedCornerShape(50)).padding(horizontal = 10.dp, vertical = 3.dp))
             }
         }
-        if (columns) {
-            Row(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (columns) BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
+            // Sarake vähintään 100 dp (sanat eivät katkea); kapeammalla viikko vierii sivuttain.
+            val colWidth = maxOf(100.dp, (maxWidth - 36.dp) / 7)
+            val scrollX = colWidth * 7 + 36.dp > maxWidth
+            Row(
+                Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                    .then(if (scrollX) Modifier.horizontalScroll(rememberScrollState()) else Modifier),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
                 for (d in 1..7) {
                     Column(
-                        Modifier.weight(1f).background(Color.White, RoundedCornerShape(12.dp))
+                        Modifier.width(colWidth).background(Color.White, RoundedCornerShape(12.dp))
                             .then(if (d == focusDay) Modifier.border(2.dp, AppColors.Teal, RoundedCornerShape(12.dp)) else Modifier)
                             .padding(5.dp),
                         verticalArrangement = Arrangement.spacedBy(5.dp)
@@ -360,8 +392,11 @@ private fun ItemChip(item: PlanItem, plan: PlanWeek, names: Map<String, String>,
         else if (item.residents.size <= 2) item.residents.joinToString(", ") { names[it] ?: "?" }
         else item.coverage
     val time = shown(item.start) + if (item.end.isNotBlank()) "–" + shown(item.end) else ""
+    val conflictText = stringResource(R.string.planner_conflict_short)
     Column(
         Modifier.fillMaxWidth()
+            .testTag("planner_item_${item.key}")
+            .semantics { if (conflict) stateDescription = conflictText }
             .background(PlannerColors.fill(item.source.kind), RoundedCornerShape(10.dp))
             .border(
                 BorderStroke(if (conflict || focused) 2.dp else 1.dp, if (conflict) PlannerColors.Conflict else if (focused) AppColors.Teal else Color.Transparent),
@@ -374,7 +409,7 @@ private fun ItemChip(item: PlanItem, plan: PlanWeek, names: Map<String, String>,
         Text(time, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = PlannerColors.ink(item.source.kind))
         Text(item.name, fontSize = if (compact) 12.sp else 15.sp, fontWeight = FontWeight.SemiBold, color = AppColors.Ink, lineHeight = if (compact) 15.sp else 19.sp)
         Text(sourceLabel(item.source.kind) + " · " + who, fontSize = 11.sp, color = PlannerColors.ink(item.source.kind), maxLines = 2, overflow = TextOverflow.Ellipsis)
-        if (conflict && !compact) Text(stringResource(R.string.planner_conflict_short), fontSize = 12.sp, color = PlannerColors.Conflict, fontWeight = FontWeight.SemiBold)
+        if (conflict) Text(conflictText, fontSize = if (compact) 11.sp else 12.sp, color = PlannerColors.Conflict, fontWeight = FontWeight.Bold)
     }
 }
 
@@ -393,8 +428,8 @@ private fun DetailPane(
     val context = LocalContext.current
     val item = key?.let { plan.item(day, it) }
     val dayNames = stringResource(R.string.planner_day_names).split(',')
-    var skipping by remember(key) { mutableStateOf(false) }
-    var editingMembers by remember(key) { mutableStateOf(false) }
+    var skipping by rememberSaveable(key) { mutableStateOf(false) }
+    var editingMembers by rememberSaveable(key) { mutableStateOf(false) }
     Column(
         modifier.background(Color.White, RoundedCornerShape(14.dp)).padding(14.dp).verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -407,7 +442,7 @@ private fun DetailPane(
         Text(item.name, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.semantics { heading() })
         val time = shown(item.start) + if (item.end.isNotBlank()) "–" + shown(item.end) else ""
         Text("${dayNames.getOrElse(day - 1) { "" }} $time", fontSize = 15.sp)
-        val sourceName = item.source.name.ifBlank { "" }
+        val sourceName = item.source.name
         Text(stringResource(R.string.planner_from, sourceLabel(item.source.kind) + if (sourceName.isNotBlank()) " $sourceName" else ""), fontSize = 15.sp)
         Text(stringResource(R.string.planner_applies, item.residents.joinToString(", ") { names[it] ?: "?" }), fontSize = 15.sp)
         val notFor = plan.residents.filter { it !in item.residents }
@@ -423,8 +458,8 @@ private fun DetailPane(
         }
         val ref = GroupSchedule.parse(item.key)
         val group = ref?.let { (gid, _) -> groups.firstOrNull { it.id == gid } }
-        val editable = group != null && group.kind != GroupKind.ACTIVITY && group.plan.event(ref.second) != null
-        if (editable && group != null && ref != null) {
+        val editable = ref != null && group != null && group.kind != GroupKind.ACTIVITY && group.plan.event(ref.second) != null
+        if (editable && ref != null && group != null) {
             val (gid, eid) = ref
             SecondaryButton(stringResource(R.string.planner_change_time), {
                 pickTime(context, item.start) { t ->
@@ -455,12 +490,18 @@ private fun DetailPane(
                     onDismiss = { editingMembers = false }
                 ) { picked ->
                     editingMembers = false
-                    onPropose(context.getString(R.string.planner_title_members, group.name), Planner.setMembers(groups, gid, picked))
+                    // Viimeinen jäsen pois: joukko poistetaan (vaikutus näkyy ennen tallennusta).
+                    if (picked.isEmpty()) onPropose(context.getString(R.string.planner_title_delete_group, group.name), Planner.deleteGroup(groups, gid))
+                    else onPropose(context.getString(R.string.planner_title_members, group.name), Planner.setMembers(groups, gid, picked))
                 }
             }
         } else {
             Text(
-                stringResource(if (item.source.kind == SourceKind.OWN) R.string.planner_own_hint else R.string.planner_activity_hint),
+                stringResource(when (item.source.kind) {
+                    SourceKind.OWN -> R.string.planner_own_hint
+                    SourceKind.LEAVE -> R.string.planner_leave_hint
+                    else -> R.string.planner_activity_hint
+                }),
                 fontSize = 13.sp, color = AppColors.Muted
             )
         }
@@ -575,7 +616,7 @@ private fun AddForSelectedDialog(
 
 /** Vaikutus ennen tallennusta: ketä koskee, ketä ei, päällekkäisyydet. */
 @Composable
-private fun ImpactDialog(p: PendingChange, names: Map<String, String>, before: PlanWeek, onDismiss: () -> Unit, onSave: () -> Unit) {
+private fun ImpactDialog(p: PendingChange, names: Map<String, String>, selected: List<String>, onDismiss: () -> Unit, onSave: () -> Unit) {
     fun who(ids: List<String>) = ids.joinToString(", ") { names[it] ?: "?" }
     val dayNames = stringResource(R.string.planner_day_names).split(',')
     AdaptiveAlertDialog(
@@ -583,8 +624,12 @@ private fun ImpactDialog(p: PendingChange, names: Map<String, String>, before: P
         title = { Text(p.title) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()).testTag("planner_impact"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(stringResource(R.string.planner_impact_applies, who(p.impact.affected).ifBlank { "–" }), fontSize = 15.sp)
-                if (p.impact.unaffected.isNotEmpty()) Text(stringResource(R.string.planner_impact_not, who(p.impact.unaffected)), fontSize = 15.sp, color = AppColors.Muted)
+                val mine = p.impact.affected.filter { it in selected }
+                val others = p.impact.affected.filter { it !in selected }
+                val notMine = selected.filter { it !in p.impact.affected }
+                Text(stringResource(R.string.planner_impact_applies, who(mine).ifBlank { "–" }), fontSize = 15.sp)
+                if (others.isNotEmpty()) Text(stringResource(R.string.planner_impact_also, who(others)), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                if (notMine.isNotEmpty()) Text(stringResource(R.string.planner_impact_not, who(notMine)), fontSize = 15.sp, color = AppColors.Muted)
                 p.impact.conflictsRemoved.forEach { c ->
                     Text(stringResource(R.string.planner_impact_removed, names[c.residentId] ?: "?", dayNames.getOrElse(c.day - 1) { "" }),
                         fontSize = 14.sp, color = Color(0xFF14532D), modifier = Modifier.fillMaxWidth().background(Color(0xFFF0FDF4), RoundedCornerShape(10.dp)).padding(10.dp))

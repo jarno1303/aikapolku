@@ -140,8 +140,10 @@ internal object Planner {
         monday: LocalDate,
         nameOf: (residentId: String, event: WeekEvent) -> String = { _, e -> e.cardName },
         leaves: List<Leave> = emptyList(),
+        leaveTitle: (Leave) -> String = { "" },
         days: (String) -> ClientDay = { id ->
-            ClientDay(ownPlans[id] ?: WeekPlan(), Units.groupsFor(all, id), id, leaves = leaves.filter { it.memberId == id })
+            ClientDay(ownPlans[id] ?: WeekPlan(), Units.groupsFor(all, id), id,
+                leaves = leaves.filter { it.memberId == id }, leaveTitle = leaveTitle)
         }
     ): PlanWeek {
         val selected = residents.distinct()
@@ -162,7 +164,8 @@ internal object Planner {
                         key = key, day = d, start = e.time, end = e.until, name = nameOf(rid, e), cardPhoto = e.cardPhoto,
                         kind = e.kind, source = sourceOf(e.id, all), residents = listOf(rid), selected = selected.size
                     )
-                } else prev.copy(residents = prev.residents + rid, timesDiffer = prev.timesDiffer || prev.start != e.time || prev.end != e.until)
+                } else if (rid in prev.residents) prev
+                else prev.copy(residents = prev.residents + rid, timesDiffer = prev.timesDiffer || prev.start != e.time || prev.end != e.until)
             }
             byDay[d] = merged.values.sortedWith(compareBy({ WeekSchedule.minutesOf(it.start) }, { it.name }))
             for (rid in selected) conflicts += conflictsFor(rid, d, dayItems.getValue(rid))
@@ -190,6 +193,8 @@ internal object Planner {
         for (i in items.indices) for (j in i + 1 until items.size) {
             val (ka, a) = items[i]
             val (kb, b) = items[j]
+            // Lomakortti ei ole päällekkäisyys: lomalla näkyvät kohdat on jätetty tarkoituksella.
+            if (a.id.startsWith(Leave.PREFIX) || b.id.startsWith(Leave.PREFIX)) continue
             if (owner(a) == owner(b) && owner(a) != "own") continue
             val ra = range(a)
             val rb = range(b)
@@ -218,7 +223,8 @@ internal object Planner {
     /** Nimetty joukko, jossa ovat täsmälleen nämä asukkaat (ehdotetaan ennen uuden luomista). */
     fun groupWithMembers(all: List<Group>, members: Collection<String>): Group? {
         val wanted = members.toSet()
-        return all.firstOrNull { it.kind == GroupKind.GROUP && it.members.toSet() == wanted }
+        // Ohjatun aloituksen kohdejoukko (korvaa yksikön kohtia) ei ole tavallinen joukko.
+        return all.firstOrNull { it.kind == GroupKind.GROUP && !it.overrides && it.members.toSet() == wanted }
     }
 
     /**
@@ -241,7 +247,8 @@ internal object Planner {
                 cardName = item.name, cardPhoto = item.cardPhoto, notify = item.notify, notifyBefore = item.notifyBefore
             )
         }
-        val existing = all.firstOrNull { it.id == groupId && groupId.isNotBlank() }
+        // Olemassa oleva tavallinen joukko; muuten (ei löydy tai kohdejoukko) uusi joukko.
+        val existing = all.firstOrNull { it.id == groupId && groupId.isNotBlank() && it.kind == GroupKind.GROUP && !it.overrides }
         val group = if (existing != null) {
             existing.copy(members = (existing.members + members).distinct(), plan = existing.plan.copy(events = existing.plan.events + events))
         } else {
@@ -260,8 +267,9 @@ internal object Planner {
     /** Toistuva poikkeus: asukkaalla ei tätä ryhmän kohtaa (ohjaajan oma poikkeus, ei lähdettä). */
     fun skipForResident(all: List<Group>, groupId: String, eventId: String, residentId: String): List<Group> =
         UnitOverrides.reconcile(all.map { g ->
-            if (g.id != groupId || g.exceptions.any { it.eventId == eventId && it.memberId == residentId }) g
-            else g.copy(exceptions = g.exceptions + MemberException(eventId, residentId, ExceptionKind.SKIP))
+            if (g.id != groupId) g
+            else g.copy(exceptions = g.exceptions.filterNot { it.eventId == eventId && it.memberId == residentId } +
+                MemberException(eventId, residentId, ExceptionKind.SKIP))
         })
 
     /** Jäsenet joukkoon tai pois. Tyhjä joukko palautetaan sellaisenaan: näkymä kysyy poistosta. */
@@ -270,6 +278,9 @@ internal object Planner {
             if (g.id != groupId) g
             else g.copy(members = members.distinct(), exceptions = g.exceptions.filter { it.memberId in members })
         })
+
+    /** Joukon poisto (viimeinen jäsen poistettu ja ohjaaja vahvistaa). */
+    fun deleteGroup(all: List<Group>, groupId: String): List<Group> = UnitOverrides.reconcile(all.filterNot { it.id == groupId })
 
     /** Asukkaat, joihin ryhmän kohta vaikuttaa (jäsenet ilman toistuvaa poikkeusta). */
     fun reachOf(group: Group, eventId: String): List<String> =

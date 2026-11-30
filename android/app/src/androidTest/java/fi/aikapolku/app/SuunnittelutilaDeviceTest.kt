@@ -4,6 +4,8 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import fi.aikapolku.app.data.EventKind
 import fi.aikapolku.app.data.ExceptionKind
@@ -91,7 +93,7 @@ class SuunnittelutilaDeviceTest : UiDeviceTest() {
             click("Eero")
             click("Liisa")
             waitText(t(R.string.planner_selected_n, 2))
-            nodes(hasTestTag("planner_add") and hasClickAction()).onFirst().performClick()
+            click(t(R.string.planner_add_for_selected))
             waitText(t(R.string.planner_add_title))
             type("Kerho", 0)
             click("Ti")
@@ -107,18 +109,21 @@ class SuunnittelutilaDeviceTest : UiDeviceTest() {
         assertEquals(setOf(ids.getValue("Eero"), ids.getValue("Liisa")), kerho.members.toSet())
         assertEquals(listOf(2), kerho.plan.events.map { it.day })
 
-        // Vaakatila (puhelin vaakatasossa ≈ 845 dp: kolme palaa rinnakkain).
+        // Vaakatila (puhelin vaakatasossa): puu ja viikko rinnakkain; kohdan tiedot puun paikalle.
         launch(caregiver = true, landscape = true) {
             click(t(R.string.groups_title))
             click(t(R.string.planner_open))
             waitText(t(R.string.planner_units))
             click("Suunnittelutesti")
             waitText(t(R.string.planner_selected_n, 3))
+            val chip = hasTestTag("planner_item_grp:t-s:sa") and hasClickAction()
+            waitFor(chip)
             shot("6-vaaka")
-            nodes(hasText("Saunavuoro") and hasClickAction()).fetchSemanticsNodes().size.let { n ->
-                // Puussa joukko ja viikossa kohta: viimeinen on viikon kohta.
-                if (n > 0) clickLast("Saunavuoro")
-            }
+            nodes(chip).onFirst().performScrollTo().performClick()
+            compose.waitForIdle()
+            // Ainolla toistuva poikkeus: sauna koskee enää Eeroa.
+            waitText(t(R.string.planner_applies, "Eero"))
+            waitText(t(R.string.planner_back_to_tree))
             shot("7-vaaka-tiedot")
         }
     }

@@ -1407,5 +1407,9 @@
     <string name="planner_impact_not">Ei koske: %1$s</string>
     <string name="planner_impact_removed">Päällekkäisyys poistuu: %1$s, %2$s</string>
     <string name="planner_impact_added">Uusi päällekkäisyys: %1$s, %2$s</string>
-    <string name="planner_impact_none">Valittujen asukkaiden viikko ei muutu.</string>
+    <string name="planner_impact_none">Kenenkään viikko ei muutu.</string>
+    <string name="planner_impact_also">Muuttuu myös: %1$s</string>
+    <string name="planner_back_to_tree">Takaisin asukkaisiin</string>
+    <string name="planner_leave_hint">Loma tai poissaolo: muokkaa Merkitse loma tai poissaolo -kohdasta.</string>
+    <string name="planner_title_delete_group">Poistetaan joukko %1$s</string>
 </resources>

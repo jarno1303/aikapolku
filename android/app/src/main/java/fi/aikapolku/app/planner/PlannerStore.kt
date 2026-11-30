@@ -27,6 +27,8 @@ internal interface PlannerStore {
     fun leaves(): List<Leave>
     /** Näytettävä nimi kohdalle (päiväohjelman nimi, kortin nimi). */
     fun nameOf(residentId: String, event: WeekEvent): String
+    /** Lomakortin teksti ("Lomalla – takaisin …"). */
+    fun leaveTitle(leave: Leave): String
     /** Ryhmät tallennetaan kokonaisuutena; muistutukset ajastetaan uudelleen. */
     fun saveGroups(groups: List<Group>)
 }
@@ -49,6 +51,8 @@ internal class AndroidPlannerStore(context: Context) : PlannerStore {
         val names = programNames.getOrPut(residentId) { ProgramStore(app, residentId).load().associate { it.id to it.name } }
         return names[event.programId] ?: event.cardName
     }
+
+    override fun leaveTitle(leave: Leave): String = fi.aikapolku.app.data.ClientWeek.leaveTitle(app, leave)
 
     override fun saveGroups(groups: List<Group>) {
         GroupStore(app).save(groups)
