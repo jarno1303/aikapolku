@@ -134,10 +134,10 @@ internal fun RoundOfferDialog(ids: List<String>, profiles: List<Profile>, onDism
                 fun nameOf(id: String) = profiles.firstOrNull { it.id == id }?.name?.ifBlank { null } ?: unnamed
                 if (low) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        ids.forEach { id -> RoundPickButton(nameOf(id), Modifier.widthIn(min = 140.dp)) { onPick(id) } }
+                        ids.forEach { id -> RoundPickButton(nameOf(id), Modifier.widthIn(min = 140.dp), oneLine = true) { onPick(id) } }
                     }
                 } else {
-                    ids.forEach { id -> RoundPickButton(nameOf(id), Modifier.fillMaxWidth()) { onPick(id) } }
+                    ids.forEach { id -> RoundPickButton(nameOf(id), Modifier.fillMaxWidth(), oneLine = false) { onPick(id) } }
                 }
             }
         },
@@ -146,9 +146,10 @@ internal fun RoundOfferDialog(ids: List<String>, profiles: List<Profile>, onDism
 }
 
 @Composable
-private fun RoundPickButton(name: String, modifier: Modifier, onClick: () -> Unit) {
+private fun RoundPickButton(name: String, modifier: Modifier, oneLine: Boolean, onClick: () -> Unit) {
     OutlinedButton(onClick = onClick, modifier = modifier.heightIn(min = 48.dp).testTag(ROUND_OFFER_PICK_TAG)) {
-        Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        // Rinnakkain (vaakatila) yhdellä rivillä; pystyssä pitkä nimi rivittyy kuten ennen.
+        if (oneLine) Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis) else Text(name)
     }
 }
 

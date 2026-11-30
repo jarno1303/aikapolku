@@ -1,6 +1,14 @@
 package fi.aikapolku.app.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.layout.only
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -14,7 +22,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AlertDialogDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ProvideTextStyle
@@ -32,12 +39,13 @@ import androidx.compose.ui.window.DialogProperties
  * vaakatilassa asukaskierroksen tarjouksen nimet ja poiston varoitus jäivät piiloon).
  *
  * Tavallisesti sama kuin [AlertDialog]. Matalalla ruudulla ([WindowSize.LOW]) ikkuna täyttää
- * näytön: otsikko ylhäällä, sisältö keskellä ja painikkeet aina alareunassa näkyvissä.
- * Sisältö leveää enintään [Adaptive.MAX_CONTENT_WIDTH] (rivit eivät veny).
+ * näytön: ohjaajan rooli ylhäällä (ohjaajan tilassa), otsikko ja sisältö vasemmalla ja painikkeet
+ * oikealla allekkain aina näkyvissä.
  *
  * [text] saa rajatun korkeuden; pitkä sisältö vierittää itse (`verticalScroll`) kuten
  * tavallisessa ikkunassakin. Ikkuna perii FLAG_SECURE-asetuksen sovelluksen ikkunasta.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun AdaptiveAlertDialog(
     onDismissRequest: () -> Unit,
@@ -56,6 +64,7 @@ internal fun AdaptiveAlertDialog(
         )
         return
     }
+    val role = LocalCompactRoleBar.current?.content
     Dialog(
         onDismissRequest = onDismissRequest,
         properties = DialogProperties(usePlatformDefaultWidth = false)
@@ -65,33 +74,61 @@ internal fun AdaptiveAlertDialog(
             color = AlertDialogDefaults.containerColor,
             contentColor = AlertDialogDefaults.textContentColor
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .windowInsetsPadding(WindowInsets.safeDrawing)
-                    .wrapContentWidth(Alignment.CenterHorizontally)
-                    .widthIn(max = Adaptive.MAX_CONTENT_WIDTH)
-                    .padding(horizontal = 24.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                if (title != null) {
-                    CompositionLocalProvider(LocalContentColor provides AlertDialogDefaults.titleContentColor) {
-                        ProvideTextStyle(MaterialTheme.typography.titleLarge) { title() }
+            Column(Modifier.fillMaxSize()) {
+                // Ohjaajan rooli ja "Asiakkaaksi" näkyvät myös ikkunan ollessa auki (ikkuna peittää palkit).
+                if (role != null) {
+                    Surface(color = fi.aikapolku.app.caregiver.RoleColors.caregiverBar, modifier = Modifier.fillMaxWidth()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+                                .heightIn(min = 44.dp)
+                                .padding(start = 8.dp, end = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) { role() }
                     }
                 }
-                Box(Modifier.fillMaxWidth().weight(1f)) {
-                    if (text != null) {
-                        ProvideTextStyle(MaterialTheme.typography.bodyMedium) { text() }
-                    }
-                }
-                HorizontalDivider()
+                // Sisältö vasemmalla, painikkeet oikealla allekkain: matalalla ruudulla sisällölle
+                // jää korkeutta myös näppäimistön ollessa auki (otsikko piiloon kirjoitettaessa).
+                val imeOpen = WindowInsets.isImeVisible
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-                    verticalAlignment = Alignment.CenterVertically
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .windowInsetsPadding(
+                            if (role != null) WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
+                            else WindowInsets.safeDrawing
+                        )
+                        .wrapContentWidth(Alignment.CenterHorizontally)
+                        .widthIn(max = Adaptive.MAX_CONTENT_WIDTH + 200.dp)
+                        .padding(horizontal = 24.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
-                    dismissButton?.invoke()
-                    confirmButton()
+                    Column(
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        if (title != null && !imeOpen) {
+                            Box(Modifier.semantics { heading() }) {
+                                CompositionLocalProvider(LocalContentColor provides AlertDialogDefaults.titleContentColor) {
+                                    ProvideTextStyle(MaterialTheme.typography.titleLarge) { title() }
+                                }
+                            }
+                        }
+                        Box(Modifier.fillMaxWidth().weight(1f)) {
+                            if (text != null) {
+                                ProvideTextStyle(MaterialTheme.typography.bodyMedium) { text() }
+                            }
+                        }
+                    }
+                    Column(
+                        modifier = Modifier.widthIn(min = 140.dp, max = 220.dp).fillMaxHeight(),
+                        verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.Bottom),
+                        horizontalAlignment = Alignment.End
+                    ) {
+                        confirmButton()
+                        dismissButton?.invoke()
+                    }
                 }
             }
         }

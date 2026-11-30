@@ -560,3 +560,11 @@
 - `UiDeviceTest` (yhteinen pohja: tiedot talteen ja palautus, testitila, apufunktiot), `KohdejoukkoDeviceTest`, `YksikonPoistoDeviceTest`, `AsukaskierrosDeviceTest`; lisätty skriptin oletuslistaan (repo ja PC:n kopio).
 - KasinTestitDeviceTest: muistutus saapuu ilmoituksena (oma meno 3 min päähän, odotus enintään 4 min), asukaskierroksen äänitys tallentuu (mikrofonilupa adb:llä), vaakatilan kuvakaappaukset (ohjattu aloitus, poisto, asukaskierros) → skripti hakee kansioon `AikaPolku-vaaka`. Kamera jää käsin. Skriptiin vaakakuvien haku (repo ja PC:n kopio; vanha talteen `aja-aikapolku.ps1.ennen-kasintestit-20261130`).
 
+## 30.11.2026 – Vaakatilan asettelu
+- Havainto vaakatilan kuvista (KasinTestitDeviceTest, OnePlus 12R): tilarivi, ohjaajan palkki ja sivun otsikko veivät noin 40 % korkeudesta; asukaskierroksen tarjouksen nimet jäivät piiloon ja poiston varoitus jäi kentän alle. Puhelimen AikaPolku-ilmoitukset olivat pois päältä (todellinen havainto, ei testivirhe).
+- Varmuuskopio: `varmuus/ennen-vaakatila-20261130` (b8d418e) ja zip PC:lle.
+- Matalalla ruudulla ohjaajan rooli ja "Asiakkaaksi" siirtyvät sivun yläpalkkiin (tumma palkki); aloitussivulla erillinen palkki kuten ennen. Pystytila ennallaan.
+- `AdaptiveAlertDialog`: matalalla ruudulla koko näytön ikkuna, painikkeet aina näkyvissä. Käytössä asukaskierroksen tarjouksessa (nimet rinnakkain) ja yksikön poiston molemmissa vaiheissa.
+- KasinTestitDeviceTest tarkistaa vaakatilassa, että tarjouksen nimet ja poiston vahvistuspainike näkyvät.
+- Tarkastaja: ei estäviä virheitä. Korjattu: aloitussivulla roolipalkki samassa yläpalkin paikassa (ei välähdystä sivua vaihdettaessa), koko näytön ikkunassa ohjaajan rooli ja "Asiakkaaksi" ylhäällä, ikkunan painikkeet oikealla allekkain ja otsikko piiloon näppäimistön ollessa auki, yläpalkit huomioivat sivun järjestelmäalueet (navigointipalkki, kameran kohta), roolin teksti valkoinen ja lihavoitu, nimet rivittyvät pystytilassa kuten ennen.
+- Testi tarkistaa lisäksi, että ruutu on vaakatasossa, "Asiakkaaksi" näkyy täsmälleen kerran aloituksessa ja sivulla, ja vahvistuspainike näkyy näppäimistön kanssa (kuva `p4-poisto-nappaimisto`). Avoin pikkuasia ennestään: ikkuna sulkeutuu, jos puhelinta käännetään ikkunan ollessa auki.

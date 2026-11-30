@@ -6,7 +6,11 @@ import android.os.SystemClock
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performScrollTo
@@ -152,8 +156,15 @@ class KasinTestitDeviceTest : UiDeviceTest() {
         val ids = profiles("Aino", "Eero", "Liisa")
         val next = t(R.string.wizard_next)
         launch(caregiver = true, landscape = true) {
-            // Ohjattu aloitus.
+            // Varmistus: ruutu on todella vaakatasossa (muuten kuvat ja tarkistukset eivät koske vaakatilaa).
+            compose.waitUntil(5_000) {
+                runCatching { compose.onAllNodes(isRoot()).fetchSemanticsNodes().first().size.let { it.width > it.height } }.getOrDefault(false)
+            }
+            // Ohjaajan rooli näkyy kerran (aloitus: oma palkki; sivuilla yläpalkissa, 30.11.2026).
+            assertRoleOnce()
             click(t(R.string.groups_title))
+            assertRoleOnce()
+            shot("y1-ylapalkki")
             click(t(R.string.wizard_open))
             waitText(t(R.string.wizard_unit_title))
             type("Vaakatesti", 0)
@@ -188,7 +199,7 @@ class KasinTestitDeviceTest : UiDeviceTest() {
             waitText(t(R.string.round_offer_text))
             shot("r0-kierroksen-tarjous")
             // Vaakatilassa nimet näkyvät heti (ennen 30.11.2026 ne jäivät ikkunan alle piiloon).
-            compose.onAllNodesWithTag(fi.aikapolku.app.week.ROUND_OFFER_PICK_TAG).onFirst().assertIsDisplayed()
+            compose.onAllNodes(hasTestTag(fi.aikapolku.app.week.ROUND_OFFER_PICK_TAG) and hasAnyAncestor(isDialog())).onFirst().assertIsDisplayed()
             click(t(R.string.round_later))
 
             // Yksikön poisto: valinnat ja vahvistus (perutaan).
@@ -202,7 +213,13 @@ class KasinTestitDeviceTest : UiDeviceTest() {
             click(t(R.string.unit_delete_continue))
             waitText(t(R.string.unit_delete_confirm_title))
             shot("p3-poisto-vahvistus")
-            nodes(hasText(t(R.string.unit_delete_confirm)) and hasClickAction()).onFirst().assertIsDisplayed()
+            val confirmInDialog = hasText(t(R.string.unit_delete_confirm)) and hasClickAction() and hasAnyAncestor(isDialog())
+            nodes(confirmInDialog).onFirst().assertIsDisplayed()
+            // Vahvistussana näppäimistön kanssa: kenttä ja painikkeet näkyvissä.
+            nodes(hasSetTextAction() and hasAnyAncestor(isDialog())).onFirst().performClick()
+            Thread.sleep(1_200)
+            shot("p4-poisto-nappaimisto")
+            nodes(confirmInDialog).onFirst().assertIsDisplayed()
             click(t(R.string.unit_delete_back))
             click(t(R.string.cancel))
 
@@ -237,5 +254,14 @@ class KasinTestitDeviceTest : UiDeviceTest() {
         assertTrue(GroupStore(ctx).load().any { it.name == "Vaakatesti" && it.kind == GroupKind.UNIT })
         println("Vaakatilan kuvat (${shots.size}): ${shots.joinToString(", ")}")
         assertTrue("kuvia ei syntynyt", shots.size >= 20)
+    }
+
+    /** Ohjaajan "Asiakkaaksi" näkyy täsmälleen kerran (ei kahta palkkia, ei kadonnut). */
+    private fun assertRoleOnce() {
+        val m = hasText(t(R.string.role_to_client)) and hasClickAction()
+        waitFor(m)
+        Thread.sleep(300)
+        assertEquals("Asiakkaaksi-painikkeita", 1, nodes(m).fetchSemanticsNodes().size)
+        nodes(m).onFirst().assertIsDisplayed()
     }
 }

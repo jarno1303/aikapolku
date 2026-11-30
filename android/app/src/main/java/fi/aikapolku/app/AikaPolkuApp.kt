@@ -309,6 +309,9 @@ internal fun AikaPolkuApp() {
                     onUnlock = { caregiver.unlock() },
                     action = topBarAction.value
                 )
+            } else {
+                // Aloitus: matalalla ruudulla ohjaajan rooli tässä (sama paikka, ei välähdystä).
+                fi.aikapolku.app.ui.HomeRoleBar()
             }
         }
     ) { padding ->

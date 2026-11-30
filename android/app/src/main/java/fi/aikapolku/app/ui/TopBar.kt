@@ -8,7 +8,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Lock
@@ -54,12 +59,7 @@ internal fun AppTopBar(
     // Ohjaajan rooli samalle riville (vaakatila, havainto 30.11.2026): erillinen ohjaajan palkki
     // jää pois, kun sivun yläpalkki on näkyvissä. Palkki on silloin tumma kuten ohjaajan palkki.
     val role = LocalCompactRoleBar.current
-    if (role != null) {
-        DisposableEffect(role.pageBars) {
-            role.pageBars.intValue++
-            onDispose { role.pageBars.intValue-- }
-        }
-    }
+    RegisterPageBar(role)
     val inline = role?.content
     val dark = inline != null
     val ink = if (dark) Color.White else AppColors.Ink
@@ -67,7 +67,8 @@ internal fun AppTopBar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .statusBarsPadding()
+                // Ylä- ja sivureunat: vaakatasossa navigointipalkki tai kameran kohta voi olla sivulla.
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
                 .heightIn(min = if (low) 44.dp else 56.dp)
                 .padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -98,8 +99,43 @@ internal fun AppTopBar(
                     Icon(Icons.Rounded.Lock, contentDescription = null, tint = if (dark) fi.aikapolku.app.caregiver.RoleColors.caregiverAccent else AppColors.Teal)
                 }
             }
-            inline?.invoke()
+            if (inline != null) {
+                // Rooli enintään puolet rivistä: otsikko ei katoa kapealla matalalla ruudulla.
+                Box(Modifier.weight(1f, fill = false)) { inline() }
+            }
         }
+    }
+}
+
+/** Sivupalkin kirjanpito: isäntä jättää erillisen ohjaajan palkin pois, kun palkki on näkyvissä. */
+@Composable
+private fun RegisterPageBar(role: CompactRoleBar?) {
+    if (role == null) return
+    DisposableEffect(role.pageBars) {
+        role.pageBars.intValue++
+        onDispose { role.pageBars.intValue-- }
+    }
+}
+
+/**
+ * Aloitussivun yläpalkin paikka (ei sivun otsikkoa). Matalalla ruudulla ohjaajan tilassa tässä
+ * näkyy ohjaajan rooli. Paikka on aina samassa Scaffoldin kohdassa kuin [AppTopBar], joten
+ * siirryttäessä aloitukseen ja takaisin ohjaajan palkki ei välähdä kahtena tai katoa hetkeksi.
+ */
+@Composable
+internal fun HomeRoleBar() {
+    val role = LocalCompactRoleBar.current
+    RegisterPageBar(role)
+    val inline = role?.content ?: return
+    Surface(color = fi.aikapolku.app.caregiver.RoleColors.caregiverBar, modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+                .heightIn(min = 44.dp)
+                .padding(start = 8.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) { inline() }
     }
 }
 

@@ -22,6 +22,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.AlertDialog
@@ -331,15 +335,15 @@ private fun CaregiverRoleInline(remainingMs: Long?, onClient: () -> Unit) {
     val context = LocalContext.current
     val revision = fi.aikapolku.app.profiles.ProfileSession.revision
     val client = remember(revision) { fi.aikapolku.app.data.ProfileStore.current(context).name }
-    Row(modifier = Modifier.widthIn(max = 380.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier = Modifier.widthIn(max = 400.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(AppIcons.LockOpen, contentDescription = null, tint = RoleColors.caregiverAccent, modifier = Modifier.padding(start = 8.dp).size(18.dp))
         Text(
             stringResource(R.string.role_caregiver_bar) + remainingText(remainingMs) +
                 if (client.isNotBlank()) " · " + stringResource(R.string.role_client_name, client) else "",
-            modifier = Modifier.padding(start = 6.dp).weight(1f, fill = false),
-            color = Color(0xFFCBD5E1),
-            fontWeight = FontWeight.SemiBold,
-            fontSize = 13.sp,
+            modifier = Modifier.padding(start = 6.dp).weight(1f, fill = false).semantics(mergeDescendants = true) {},
+            color = Color.White,
+            fontWeight = FontWeight.Bold,
+            fontSize = 14.sp,
             maxLines = 1,
             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
         )
@@ -362,7 +366,7 @@ private fun CaregiverRoleBanner(remainingMs: Long?, onClient: () -> Unit) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .statusBarsPadding()
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
                 .heightIn(min = if (low) 40.dp else 52.dp)
                 .padding(start = 16.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically
