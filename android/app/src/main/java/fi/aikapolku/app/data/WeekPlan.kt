@@ -159,6 +159,18 @@ internal object WeekSchedule {
         return listOf(current) + next
     }
 
+    fun validTime(time: String): Boolean = Regex("(?:[01][0-9]|2[0-3]):[0-5][0-9]").matches(time)
+
+    /** Move a timed event without changing its duration or identity. No cross-midnight move. */
+    fun retime(event: WeekEvent, time: String): WeekEvent? {
+        if (!validTime(time)) return null
+        if (event.until.isBlank()) return event.copy(time = time)
+        val duration = minutesOf(event.until) - minutesOf(event.time)
+        val end = minutesOf(time) + duration
+        if (duration <= 0 || end >= 24 * 60) return null
+        return event.copy(time = time, until = formatTime(end / 60, end % 60))
+    }
+
     fun minutesOf(time: String): Int {
         val parts = time.split(":")
         val h = parts.getOrNull(0)?.toIntOrNull()?.coerceIn(0, 23) ?: 0
