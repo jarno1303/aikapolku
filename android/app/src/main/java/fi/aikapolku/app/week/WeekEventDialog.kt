@@ -72,7 +72,8 @@ internal fun WeekEventDialog(
     /** Muokattaessa: siirtotoiminnot (Siirrä ylös / alas / toiseen päivään). */
     extraActions: List<Pair<String, () -> Unit>> = emptyList(),
     profileId: String? = null,
-    allowMoveDay: Boolean = false
+    allowMoveDay: Boolean = false,
+    allowCategoryEdit: Boolean = true
 ) {
     val startMinutes = initial?.let { WeekSchedule.minutesOf(it.time) } ?: initialTime?.let { WeekSchedule.minutesOf(it) } ?: (8 * 60)
     var hour by remember { mutableIntStateOf(startMinutes / 60) }
@@ -89,6 +90,7 @@ internal fun WeekEventDialog(
     var notifyTouched by remember { mutableStateOf(initial != null) }
     var notifyBefore by remember { mutableIntStateOf(initial?.notifyBefore ?: 0) }
     var ongoing by remember { mutableStateOf(initial?.ongoing ?: false) }
+    var until by remember { mutableStateOf(initial?.until.orEmpty()) }
     val context = androidx.compose.ui.platform.LocalContext.current
     var permissionsOk by remember {
         mutableStateOf(BackgroundTimer.notificationsAllowed(context) && BackgroundTimer.exactAlarmsAllowed(context))
@@ -119,6 +121,7 @@ internal fun WeekEventDialog(
     val needProgram = stringResource(R.string.week_need_program)
     val needCard = stringResource(R.string.week_need_card)
     val needDay = stringResource(R.string.week_need_day)
+    val invalidEnd = stringResource(R.string.planner_event_invalid_end)
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -199,7 +202,7 @@ internal fun WeekEventDialog(
                     }
                 }
 
-                if (categoryKey != null) {
+                if (allowCategoryEdit && categoryKey != null) {
                     Text(stringResource(R.string.category_label), fontWeight = FontWeight.SemiBold)
                     Text(stringResource(R.string.category_info), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     fi.aikapolku.app.cards.CategoryChooser(shownCategory) { categoryChoice = true to it }
@@ -218,6 +221,19 @@ internal fun WeekEventDialog(
                             onCheckedChange = { ongoing = it },
                             modifier = Modifier.semantics { contentDescription = ongoingLabel }
                         )
+                    }
+                    if (ongoing && (allowMoveDay || until.isNotBlank())) {
+                        OutlinedButton(onClick = {
+                            pickTime(context, until.ifBlank { WeekSchedule.formatTime((hour + 1) % 24, minute) }) { until = it }
+                        }) {
+                            Text(if (until.isBlank()) stringResource(R.string.planner_event_no_end)
+                                else stringResource(R.string.planner_event_end, until))
+                        }
+                        if (until.isNotBlank()) TextButton(onClick = { until = "" }) {
+                            Text(stringResource(R.string.planner_event_no_end))
+                        }
+                        if (until.isNotBlank() && WeekSchedule.minutesOf(until) <= hour * 60 + minute)
+                            Text(stringResource(R.string.planner_event_invalid_end), color = MaterialTheme.colorScheme.error)
                     }
                 }
 
@@ -305,6 +321,7 @@ internal fun WeekEventDialog(
                     kind == EventKind.PROGRAM && programs.none { it.id == programId } -> error = needProgram
                     kind == EventKind.CARD && cardName.isBlank() -> error = needCard
                     initial == null && days.isEmpty() -> error = needDay
+                    kind == EventKind.CARD && ongoing && until.isNotBlank() && WeekSchedule.minutesOf(until) <= WeekSchedule.minutesOf(time) -> error = invalidEnd
                     else -> {
                         fun build(id: String, d: Int) = WeekEvent(
                             id = id,
@@ -318,9 +335,9 @@ internal fun WeekEventDialog(
                             notify = notify,
                             notifyBefore = if (notify) notifyBefore else 0,
                             ongoing = kind == EventKind.CARD && ongoing,
-                            until = if (kind == EventKind.CARD && ongoing) initial?.until.orEmpty() else ""
+                            until = if (kind == EventKind.CARD && ongoing) until else ""
                         )
-                        if (categoryChoice.first && categoryKey != null) {
+                        if (allowCategoryEdit && categoryChoice.first && categoryKey != null) {
                             fi.aikapolku.app.data.CategoryStore.set(context, categoryKey, categoryChoice.second)
                         }
                         onSave(
