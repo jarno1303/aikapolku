@@ -1,13 +1,34 @@
-# HANDOFF – AikaPolku (päivitetty 30.11.2026)
+# HANDOFF – AikaPolku (päivitetty 1.12.2026)
 
 Lue tämä ensin. Sitten `docs/TUTKIELMA_OPTIMAALINEN_SOVELLUS.md` (v1.8), `docs/YKSIKKOMALLI_SUUNNITELMA.md`, `docs/PAIKAN_LAITE_SUUNNITELMA.md` ja `docs/TIETOSUOJA_PUUTELISTA.md` (päälähde: periaatteet, tunnisteet A1–C7, G1–G6, X1–X4, Päätökset-loki).
+
+## Missä ollaan (1.12.2026 illalla)
+
+- **Uusin haara: `claude/aikapolku-kertakohdat-2026-12-01`** (4c8546b, suunnittelutila-haaran päällä). Tarkistus OK
+  (c12088f: kaikki yksikkötestit läpi; 4c8546b:n tarkastajan korjaukset odottavat käännöstä).
+  - **Kertakohdat:** Tee muutos → "+ Lisää kohta tälle päivälle" (ChangeType.ADD, tapahtuma `lisays-<id>`) ja kestävälle
+    kohdalle "Päättyy aiemmin" (ChangeType.END, `EventChange.until`; ratkaisee sijainnin, näkyy aina heti).
+    Uudet kortit Taksi ja Lääkäri (Lääkäri = terveys, widget yksityisenä). Testit: KertakohdatTest, ChangeFlowUiTest.
+  - **Avoin:** asukkaan omat päivämuutokset (myös kertakohdat) eivät kulje paikan laitteelta asukkaan puhelimeen
+    (ResidentPackage siirtää yksikön/ryhmien muutokset). Korjattava ennen pilottia.
+  - **Esittelyviikko tablettiin:** `tarkistukset\esittely-viikko.ps1 -branch <haara>` (Villa Esimerkki, Aino, Eero, Liisa;
+    Eeron lääkäripäivä). Palautus: `esittely-viikko.ps1 -palauta`. Ei vielä ajettu onnistuneesti.
+- **Kahden laitteen siirtotesti OK 1.12.** (alla, kohta A5). Yhden kaapelin tapa: `yhdista-tabletti.ps1`.
+- **Seuraava aihe (uusi istunto, Opus High): Autismisäätiön pilottiesityksen päivitys.** Sovittu tähän mennessä:
+  - Uusi kuva-ajo: yksikkö + 2 alayksikköä × 5 kuvitteellista asukasta, yhteiset ateriat, päivätoiminta ja paja, omia kohtia,
+    kuukauden ajalle muutoksia (peruttu, korvattu, kertakohta lääkäri + taksit, aiemmin päättyvä päivätoiminta, loma).
+    Jokaisesta tilanteesta asiakkaan ja ohjaajan näkymä.
+  - PowerPoint-skripti (pohjana `tools/materiaalit/esitys.js`) ja puhujan muistiinpanot.
+  - Tietoturvaosio omina dioinaan, arvio koodista (pohjana `docs/TIETOSUOJA_PUUTELISTA.md`).
+  - Rajoitus kerrottava: päivän muutoksen voi tehdä sovelluksessa vain tälle päivälle tai huomiselle.
+  - Avoin kysymys seuraavaksi: näytetäänkö avoimet tietoturvapuutteet esityksessä vai erillisessä liitteessä.
 
 ## Rooli ja työtapa
 
 - Claude toimii autismin kirjon, toiminnanohjauksen ja UX:n asiantuntijana: kriittinen, näyttöön perustuva, ei kehittäjää miellyttävä.
 - Suomeksi, selkeää yleiskieltä. Yksi kysymys kerrallaan.
 - Sovitaan ensin, sitten tehdään. Kerro malli ja taso ennen työtä (Opus Medium keskusteluun, Opus High rakenteeseen ja käyttöliittymään).
-- Varmuuskopiohaara ennen muutoksia: `varmuus/ennen-<kuvaus>-<vvvvkkpp>`, pushattuna.
+- Varmuuskopiohaara ennen muutoksia: `varmuus/ennen-<kuvaus>-<vvvvkkpp>`, pushattuna (1.12. tehtiin myös `backup/`-nimillä; samat kopiot `varmuus/`-nimillä).
 - Skripti tekee asetusvaiheet, ei JarnoL käsin.
 - Iso koodimuutos: erillinen tarkastaja-agentti käy muutoksen läpi ennen käännöstä.
 
