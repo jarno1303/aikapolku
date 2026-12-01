@@ -1378,7 +1378,7 @@
     <string name="planner_from">Tulee: %1$s</string>
     <string name="planner_applies">Koskee: %1$s</string>
     <string name="planner_not_for">Ei koske: %1$s</string>
-    <string name="planner_times_differ">Asukkailla on eri ajat (toiminnan omat ajat).</string>
+    <string name="planner_times_differ">Asukkailla on eri kellonajat. Tarkista henkilökohtaiset ajat yllä.</string>
     <string name="planner_conflict_line">Päällekkäin: %1$s – %2$s %3$s</string>
     <string name="planner_change_time">Muuta aikaa</string>
     <string name="planner_skip_for">Ei tietyille asukkaille</string>
@@ -1478,4 +1478,6 @@
     <string name="planner_scope_whole_activity">Muuta koko päivätoiminnan aikaa</string>
     <string name="planner_scope_error">Tallennus epäonnistui</string>
     <string name="planner_scope_save_failed">Muutosta ei voitu tallentaa. Tarkista asukkaiden ajat ennen uutta yritystä.</string>
+    <string name="planner_scope_resident_times">Asukaskohtaiset kellonajat</string>
+    <string name="planner_scope_show_added">Lisätään myös nykyiseen näkymään: %1$s.</string>
 </resources>
