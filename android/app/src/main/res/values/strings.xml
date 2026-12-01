@@ -1412,4 +1412,11 @@
     <string name="planner_back_to_tree">Takaisin asukkaisiin</string>
     <string name="planner_leave_hint">Loma tai poissaolo: muokkaa Merkitse loma tai poissaolo -kohdasta.</string>
     <string name="planner_title_delete_group">Poistetaan joukko %1$s</string>
+    <string name="planner_activity_edit_time">Muuta päivätoiminnan aikaa</string>
+    <string name="planner_activity_edit_explain">Muutos koskee tätä viikonpäivää joka viikko. Toiminnan oma runko siirtyy aloitusajan mukana. Asukkaiden erikseen määritellyt toiminta-ajat säilyvät.</string>
+    <string name="planner_activity_start">Alkaa %1$s</string>
+    <string name="planner_activity_end">Päättyy %1$s</string>
+    <string name="planner_activity_invalid">Päättymisen on oltava aloituksen jälkeen ja kaikkien toimintakorttien on mahduttava uuteen aikaan.</string>
+    <string name="planner_compare_residents">Asukasvertailu</string>
+    <string name="planner_compare_week">Yhteinen viikko</string>
 </resources>
