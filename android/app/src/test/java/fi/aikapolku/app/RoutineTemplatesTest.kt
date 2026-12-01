@@ -99,9 +99,10 @@ class RoutineTemplatesTest {
     }
 
     @Test
-    fun `oletuskortteja on 25 ja tunnisteet ovat yksilolliset`() {
-        assertEquals(25, CardArt.templates.size)
-        assertEquals(25, cardIds.size)
+    fun `oletuskortteja on 27 ja tunnisteet ovat yksilolliset`() {
+        // 25 + Taksi ja Lääkäri (kertakäynnit 1.12.2026).
+        assertEquals(27, CardArt.templates.size)
+        assertEquals(27, cardIds.size)
     }
 
     @Test
@@ -135,6 +136,6 @@ class RoutineTemplatesTest {
     @Test
     fun `valmiiden korttien nimet tulevat resursseista`() {
         assertEquals("Aamupala", texts(CardArt.templates.first { it.id == "breakfast" }.nameRes))
-        assertEquals(25, CardArt.templates.map { texts(it.nameRes) }.toSet().size)
+        assertEquals(27, CardArt.templates.map { texts(it.nameRes) }.toSet().size)
     }
 }

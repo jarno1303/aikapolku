@@ -140,10 +140,17 @@ if ($vaihe -eq 'automaatti') {
         & $adb -s $s logcat -c 2>$null | Out-Null
     }
     # Näytöt päälle ja auki koko testin ajaksi (palautetaan lopuksi).
+    # Langaton laite (sarjanumero osoite:portti, yhdista-tabletti.ps1) ei lataudu kaapelista:
+    # sille myös näytön sammumisaika 30 min testin ajaksi.
     $stayon = @{}
+    $sammuu = @{}
     foreach ($s in @($paikka, $asukas)) {
         $stayon[$s] = (& $adb -s $s shell settings get global stay_on_while_plugged_in 2>$null | Out-String).Trim()
         & $adb -s $s shell svc power stayon usb 2>$null | Out-Null
+        if ($s -match ':\d+$') {
+            $sammuu[$s] = (& $adb -s $s shell settings get system screen_off_timeout 2>$null | Out-String).Trim()
+            & $adb -s $s shell settings put system screen_off_timeout 1800000 2>$null | Out-Null
+        }
         & $adb -s $s shell input keyevent KEYCODE_WAKEUP 2>$null | Out-Null
         & $adb -s $s shell wm dismiss-keyguard 2>$null | Out-Null
     }
@@ -181,6 +188,9 @@ if ($vaihe -eq 'automaatti') {
         $v = $stayon[$s]
         if ($v -match '^\d+$') { & $adb -s $s shell settings put global stay_on_while_plugged_in $v 2>$null | Out-Null }
         else { & $adb -s $s shell svc power stayon false 2>$null | Out-Null }
+        if ($sammuu.ContainsKey($s) -and $sammuu[$s] -match '^\d+$') {
+            & $adb -s $s shell settings put system screen_off_timeout $sammuu[$s] 2>$null | Out-Null
+        }
     }
 
     foreach ($pari in @(@('paikka', $paikka), @('asukas', $asukas))) {
