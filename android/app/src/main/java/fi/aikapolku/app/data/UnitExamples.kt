@@ -10,12 +10,15 @@ internal object UnitExamples {
     private fun card(context: Context, key: String) =
         CardArt.templates.firstOrNull { it.id == key }?.let { context.getString(it.nameRes) } ?: key
 
-    fun create(context: Context, name: String): List<String> {
+    val sampleNames = listOf("Demo Aino", "Demo Eero", "Demo Liisa", "Demo Mikko", "Demo Sari",
+        "Demo Oskari", "Demo Emma", "Demo Juhani", "Demo Veera", "Demo Kalle")
+
+    fun create(context: Context, name: String, names: List<String>): List<String> {
+        require(names.size == 10 && names.all { it.isNotBlank() && it.trim().length <= 30 })
         require(name.isNotBlank())
         val store = GroupStore(context)
         require(store.load().none { it.kind == GroupKind.UNIT && it.name.equals(name.trim(), true) })
-        val names = listOf("Aino", "Eero", "Liisa", "Mikko", "Sari", "Oskari", "Emma", "Juhani", "Veera", "Kalle")
-        val ids = names.map { ProfileStore.add(context, "Demo " + it).id }
+        val ids = names.map { ProfileStore.add(context, it.trim()).id }
         val days = (1..5).toSet()
         fun meal(key: String, time: String, ds: Set<Int> = days) =
             MealSpec(key, card(context, key), time, null, days = ds)
