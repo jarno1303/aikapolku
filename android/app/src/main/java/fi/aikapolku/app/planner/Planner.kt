@@ -50,7 +50,7 @@ internal data class ItemSource(val kind: SourceKind, val groupId: String = "", v
  * Yksi kohta valittujen asukkaiden viikossa. Ryhmän kohta on yksi kohta, vaikka se olisi
  * monella asukkaalla ([residents]); asukkaan oma kohta on aina yhden asukkaan.
  */
-internal data class ResidentItem(val start: String, val end: String, val name: String, val cardPhoto: String)
+internal data class ResidentItem(val start: String, val end: String, val name: String, val cardPhoto: String, val event: WeekEvent)
 
 internal data class PlanItem(
     /** Tunniste: sama kaikille asukkaille, joilla kohta on (asukkaan päivän tunnus, omissa asukas edessä). */
@@ -77,7 +77,7 @@ internal data class PlanItem(
     /** Exact displayed time/name for this resident, including their recurring replacement. */
     fun forResident(id: String): PlanItem {
         val own = residentItems[id] ?: return this
-        return copy(start = own.start, end = own.end, name = own.name, cardPhoto = own.cardPhoto)
+        return copy(start = own.start, end = own.end, name = own.name, cardPhoto = own.cardPhoto, kind = own.event.kind)
     }
 }
 
@@ -168,7 +168,7 @@ internal object Planner {
             val merged = linkedMapOf<String, PlanItem>()
             for (rid in selected) for ((key, e) in dayItems.getValue(rid)) {
                 val prev = merged[key]
-                val individual = ResidentItem(e.time, e.until, nameOf(rid, e), e.cardPhoto)
+                val individual = ResidentItem(e.time, e.until, nameOf(rid, e), e.cardPhoto, e)
                 merged[key] = if (prev == null) {
                     PlanItem(
                         key = key, day = d, start = e.time, end = e.until, name = nameOf(rid, e), cardPhoto = e.cardPhoto,
@@ -219,7 +219,11 @@ internal object Planner {
     fun impact(before: PlanWeek, after: PlanWeek): PlanImpact {
         fun signature(w: PlanWeek, rid: String): List<String> = (1..7).flatMap { d ->
             w.days[d].orEmpty().filter { rid in it.residents }.map { it.forResident(rid) }
-                .map { "$d|${it.key}|${it.start}|${it.end}|${it.name}" }
+                .map {
+                    val e = it.residentItems[rid]?.event
+                    listOf(d, it.key, it.start, it.end, it.name, it.cardPhoto, it.kind,
+                        e?.programId, e?.notify, e?.notifyBefore, e?.ongoing, e?.week).joinToString("|")
+                }
         }.sorted()
         val residents = (before.residents + after.residents).distinct()
         val affected = residents.filter { signature(before, it) != signature(after, it) }
