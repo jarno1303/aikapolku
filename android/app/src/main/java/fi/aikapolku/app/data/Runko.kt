@@ -38,15 +38,15 @@ internal object Runko {
         val w = shownWeek(plan, week)
         val targets = to - from
         if (targets.isEmpty()) return plan
-        val source = plan.events.filter { it.day == from && it.week == w }
-        val kept = plan.events.filterNot { it.week == w && it.day in targets }
+        val source = plan.events.filter { it.onceDate.isBlank() && it.day == from && (it.everyWeek || it.week == w) }
+        val kept = plan.events.filterNot { it.onceDate.isBlank() && (it.everyWeek || it.week == w) && it.day in targets }
         val copies = targets.sorted().flatMap { d -> source.map { it.copy(id = newId(), day = d) } }
         return plan.copy(events = kept + copies)
     }
 
     fun clearDay(plan: WeekPlan, day: Int, week: Int): WeekPlan {
         val w = shownWeek(plan, week)
-        return plan.copy(events = plan.events.filterNot { it.day == day && it.week == w })
+        return plan.copy(events = plan.events.filterNot { it.onceDate.isBlank() && it.day == day && (it.everyWeek || it.week == w) })
     }
 
     /**
@@ -54,7 +54,7 @@ internal object Runko {
      * päiväohjelmat ovat asiakaskohtaisia. Vuoroviikot ja ankkuri tulevat lähteestä.
      */
     fun copyFrom(source: WeekPlan, newId: () -> String): WeekPlan =
-        source.copy(events = source.events.filter { it.kind == EventKind.CARD }.map { it.copy(id = newId()) })
+        source.copy(events = source.events.filter { it.kind == EventKind.CARD && it.onceDate.isBlank() }.map { it.copy(id = newId()) })
 
     private fun shownWeek(plan: WeekPlan, week: Int) = if (plan.alternating) week else WeekSchedule.WEEK_A
 
@@ -75,7 +75,7 @@ internal object Runko {
 
     /** Kohta toiselle päivälle samaan kellonaikaan. */
     fun moveToDay(plan: WeekPlan, eventId: String, day: Int): WeekPlan =
-        plan.copy(events = plan.events.map { if (it.id == eventId && day in 1..7) it.copy(day = day) else it })
+        plan.copy(events = plan.events.map { if (it.id == eventId && it.onceDate.isBlank() && day in 1..7) it.copy(day = day) else it })
 
     /**
      * Raahauksen pudotuskohta: monesko järjestyksessä raahattu kohta olisi, kun sormi on
