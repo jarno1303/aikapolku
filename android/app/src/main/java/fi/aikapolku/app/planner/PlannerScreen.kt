@@ -120,7 +120,16 @@ private fun shown(time: String): String = time.replace(':', '.')
 private enum class PlannerPane { TREE, WEEK, DETAIL }
 
 /** Tallentamaton muutos ja sen vaikutus (näytetään ennen tallennusta). */
-private data class PendingChange(val title: String, val after: List<Group>, val impact: PlanImpact)
+private data class PendingChange(val title: String, val after: List<Group>, val impact: PlanImpact,
+    val own: Pair<String, fi.aikapolku.app.data.WeekPlan>? = null)
+
+internal object PlannerLaunch {
+    private var ids: List<String>? = null
+    fun select(residents: List<String>) { ids = residents.distinct() }
+    fun take(): List<String> = ids.orEmpty().also { ids = null }
+}
+
+private data class OwnEdit(val id: String, val event: fi.aikapolku.app.data.WeekEvent?)
 
 @Composable
 internal fun PlannerScreen(store: PlannerStore? = null) {
@@ -131,15 +140,17 @@ internal fun PlannerScreen(store: PlannerStore? = null) {
     val groups = remember(rev, groupRev) { planner.groups() }
     val residents = remember(rev, groupRev) { planner.residents() }
     val names = remember(residents) { residents.associate { it.id to it.name.ifBlank { "?" } } }
-    var selectedIds by rememberSaveable { mutableStateOf(listOf<String>()) }
+    val initial = remember { PlannerLaunch.take() }
+    var selectedIds by rememberSaveable { mutableStateOf(initial) }
     val selected = selectedIds.filter { it in names }
     var weekOffset by rememberSaveable { mutableIntStateOf(0) }
     val monday = Planner.mondayOf(LocalDate.now()).plusWeeks(weekOffset.toLong())
     var focusDay by rememberSaveable { mutableIntStateOf(LocalDate.now().dayOfWeek.value) }
     var focusKey by rememberSaveable { mutableStateOf<String?>(null) }
-    var pane by rememberSaveable { mutableStateOf(PlannerPane.TREE) }
+    var pane by rememberSaveable { mutableStateOf(if (initial.isEmpty()) PlannerPane.TREE else PlannerPane.WEEK) }
     var adding by rememberSaveable { mutableStateOf(false) }
     var pending by remember { mutableStateOf<PendingChange?>(null) }
+    var ownEdit by remember { mutableStateOf<OwnEdit?>(null) }
 
     val plan = remember(groups, selected, monday, rev) {
         Planner.week(selected, groups, planner.ownPlans(selected), monday, nameOf = planner::nameOf,
@@ -153,9 +164,42 @@ internal fun PlannerScreen(store: PlannerStore? = null) {
         pending = PendingChange(title, after, Planner.impact(weekOf(everyone, groups), weekOf(everyone, after)))
     }
 
+    fun proposeOwn(id: String, after: fi.aikapolku.app.data.WeekPlan, title: String) {
+        val everyone = residents.map { it.id }
+        val before = planner.ownPlans(everyone)
+        val next = before + (id to after)
+        fun view(plans: Map<String, fi.aikapolku.app.data.WeekPlan>) =
+            Planner.week(everyone, groups, plans, monday, nameOf = planner::nameOf,
+                leaves = planner.leaves(), leaveTitle = planner::leaveTitle)
+        pending = PendingChange(title, groups, Planner.impact(view(before), view(next)), id to after)
+    }
+
+    ownEdit?.let { edit ->
+        androidx.compose.runtime.key(edit.id, edit.event?.id) {
+            val current = planner.ownPlans(listOf(edit.id)).getValue(edit.id)
+            val date = monday.plusDays((focusDay - 1).toLong())
+            val week = edit.event?.week ?: fi.aikapolku.app.data.WeekSchedule.weekOf(current, date)
+            fi.aikapolku.app.week.WeekEventDialog(
+                initial = edit.event, day = edit.event?.day ?: focusDay, week = week,
+                programs = planner.programs(edit.id), profileId = edit.id, allowMoveDay = true,
+                onSave = { entries ->
+                    ownEdit = null
+                    proposeOwn(edit.id, current.copy(events = current.events.filterNot { it.id == edit.event?.id } + entries),
+                        context.getString(R.string.planner_own_edit_title, names[edit.id].orEmpty()))
+                },
+                onDelete = {
+                    ownEdit = null
+                    proposeOwn(edit.id, current.copy(events = current.events.filterNot { it.id == edit.event?.id }),
+                        context.getString(R.string.planner_own_delete_title, names[edit.id].orEmpty()))
+                },
+                onDismiss = { ownEdit = null }
+            )
+        }
+    }
+
     pending?.let { p ->
         ImpactDialog(p, names, selected, onDismiss = { pending = null }) {
-            planner.saveGroups(p.after)
+            if (p.own != null) planner.saveOwnPlan(p.own.first, p.own.second) else planner.saveGroups(p.after)
             pending = null
             rev++
             GroupSession.changed()
@@ -178,11 +222,19 @@ internal fun PlannerScreen(store: PlannerStore? = null) {
         WeekPane(plan, names, columns, focusDay, focusKey, weekOffset, m,
             onWeek = { weekOffset = it },
             onAdd = { adding = true },
+            onAddOwn = if (selected.size == 1) ({ ownEdit = OwnEdit(selected.single(), null) }) else null,
             onDay = { focusDay = it },
             onItem = { d, k -> focusDay = d; focusKey = k; pane = PlannerPane.DETAIL })
     }
     val detail: @Composable (Modifier) -> Unit = { m ->
-        DetailPane(plan, groups, names, focusDay, focusKey, m, onPropose = ::propose)
+        DetailPane(plan, groups, names, focusDay, focusKey, m, onPropose = ::propose,
+            onEditOwn = { item ->
+                val rid = item.residents.singleOrNull()
+                if (rid != null && item.source.kind == SourceKind.OWN) {
+                    val event = planner.ownPlans(listOf(rid))[rid]?.event(item.key.removePrefix("own:$rid:"))
+                    if (event != null) ownEdit = OwnEdit(rid, event)
+                }
+            })
     }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -331,6 +383,7 @@ private fun WeekPane(
     modifier: Modifier,
     onWeek: (Int) -> Unit,
     onAdd: () -> Unit,
+    onAddOwn: (() -> Unit)?,
     onDay: (Int) -> Unit,
     onItem: (Int, String) -> Unit
 ) {
@@ -365,6 +418,9 @@ private fun WeekPane(
             TextButton(onClick = { compare = !compare }, modifier = Modifier.weight(1f).heightIn(min = 44.dp)) {
                 Text(stringResource(if (compare) R.string.planner_compare_week else R.string.planner_compare_residents))
             }
+        }
+        if (onAddOwn != null) TextButton(onClick = onAddOwn, modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.planner_add_own))
         }
         // Selite yhdellä rivillä (vierii sivuttain), ei vie korkeutta viikolta.
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -472,7 +528,8 @@ private fun DetailPane(
     day: Int,
     key: String?,
     modifier: Modifier,
-    onPropose: (String, List<Group>) -> Unit
+    onPropose: (String, List<Group>) -> Unit,
+    onEditOwn: (PlanItem) -> Unit
 ) {
     val context = LocalContext.current
     val item = key?.let { plan.item(day, it) }
@@ -511,7 +568,9 @@ private fun DetailPane(
         val editable = ref != null && group != null && group.kind != GroupKind.ACTIVITY && group.plan.event(ref.second) != null
         val session = if (group?.kind == GroupKind.ACTIVITY && ref != null &&
             Units.isSessionEvent(ref.second)) group.sessions.filter { it.day == day }.singleOrNull() else null
-        if (session != null && group != null) {
+        if (item.source.kind == SourceKind.OWN) {
+            SecondaryButton(stringResource(R.string.week_edit_title), { onEditOwn(item) }, modifier = Modifier.fillMaxWidth())
+        } else if (session != null && group != null) {
             SecondaryButton(stringResource(R.string.planner_activity_edit_time), {
                 editingActivity = true
             }, modifier = Modifier.fillMaxWidth())
