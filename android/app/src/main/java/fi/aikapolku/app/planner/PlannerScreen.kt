@@ -177,6 +177,7 @@ internal fun PlannerScreen(store: PlannerStore? = null) {
     val week: @Composable (Modifier, Boolean) -> Unit = { m, columns ->
         WeekPane(plan, names, columns, focusDay, focusKey, weekOffset, m,
             onWeek = { weekOffset = it },
+            onAdd = { adding = true },
             onDay = { focusDay = it },
             onItem = { d, k -> focusDay = d; focusKey = k; pane = PlannerPane.DETAIL })
     }
@@ -329,6 +330,7 @@ private fun WeekPane(
     weekOffset: Int,
     modifier: Modifier,
     onWeek: (Int) -> Unit,
+    onAdd: () -> Unit,
     onDay: (Int) -> Unit,
     onItem: (Int, String) -> Unit
 ) {
@@ -353,6 +355,10 @@ private fun WeekPane(
         if (plan.residents.isEmpty()) {
             Text(stringResource(R.string.planner_pick_residents), color = AppColors.Muted)
             return@Column
+        }
+        // Keep adding available directly in the week view, even on a narrow tablet.
+        TextButton(onClick = onAdd, modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp)) {
+            Text(stringResource(R.string.planner_add_for_selected))
         }
         // Selite yhdellä rivillä (vierii sivuttain), ei vie korkeutta viikolta.
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -405,8 +411,7 @@ private fun WeekPane(
 private fun ItemChip(item: PlanItem, plan: PlanWeek, names: Map<String, String>, focused: Boolean, compact: Boolean, onClick: () -> Unit) {
     val conflict = plan.conflictsOf(item.day, item.key).isNotEmpty()
     val who = if (item.allSelected) item.coverage
-        else if (item.residents.size <= 2) item.residents.joinToString(", ") { names[it] ?: "?" }
-        else item.coverage
+        else item.coverage + " · " + item.residents.joinToString(", ") { names[it] ?: "?" }
     val time = shown(item.start) + if (item.end.isNotBlank()) "–" + shown(item.end) else ""
     val conflictText = stringResource(R.string.planner_conflict_short)
     Column(
@@ -424,7 +429,7 @@ private fun ItemChip(item: PlanItem, plan: PlanWeek, names: Map<String, String>,
     ) {
         Text(time, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = PlannerColors.ink(item.source.kind))
         Text(item.name, fontSize = if (compact) 12.sp else 15.sp, fontWeight = FontWeight.SemiBold, color = AppColors.Ink, lineHeight = if (compact) 15.sp else 19.sp)
-        Text(sourceLabel(item.source.kind) + " · " + who, fontSize = 11.sp, color = PlannerColors.ink(item.source.kind), maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(sourceLabel(item.source.kind) + " · " + who, fontSize = 11.sp, color = PlannerColors.ink(item.source.kind), maxLines = if (compact) 5 else 3, overflow = TextOverflow.Ellipsis)
         if (conflict) Text(conflictText, fontSize = if (compact) 11.sp else 12.sp, color = PlannerColors.Conflict, fontWeight = FontWeight.Bold)
     }
 }
@@ -446,6 +451,7 @@ private fun DetailPane(
     val dayNames = stringResource(R.string.planner_day_names).split(',')
     var skipping by rememberSaveable(key) { mutableStateOf(false) }
     var editingMembers by rememberSaveable(key) { mutableStateOf(false) }
+    var editingActivity by rememberSaveable(key) { mutableStateOf(false) }
     Column(
         modifier.background(Color.White, RoundedCornerShape(14.dp)).padding(14.dp).verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -475,7 +481,43 @@ private fun DetailPane(
         val ref = GroupSchedule.parse(item.key)
         val group = ref?.let { (gid, _) -> groups.firstOrNull { it.id == gid } }
         val editable = ref != null && group != null && group.kind != GroupKind.ACTIVITY && group.plan.event(ref.second) != null
-        if (editable && ref != null && group != null) {
+        val session = if (group?.kind == GroupKind.ACTIVITY && ref != null &&
+            Units.isSessionEvent(ref.second)) group.sessions.filter { it.day == day }.singleOrNull() else null
+        if (session != null && group != null) {
+            SecondaryButton(stringResource(R.string.planner_activity_edit_time), {
+                editingActivity = true
+            }, modifier = Modifier.fillMaxWidth())
+            if (editingActivity) {
+                var start by rememberSaveable(key, day) { mutableStateOf(session.start) }
+                var end by rememberSaveable(key, day) { mutableStateOf(session.end) }
+                val after = remember(groups, group.id, day, start, end) {
+                    Planner.changeActivityTime(groups, group.id, day, start, end)
+                }
+                AdaptiveAlertDialog(
+                    onDismissRequest = { editingActivity = false },
+                    title = { Text(stringResource(R.string.planner_activity_edit_time)) },
+                    text = {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(stringResource(R.string.planner_activity_edit_explain))
+                            OutlinedButton(onClick = { pickTime(context, start) { start = it } }) {
+                                Text(stringResource(R.string.planner_activity_start, shown(start)))
+                            }
+                            OutlinedButton(onClick = { pickTime(context, end) { end = it } }) {
+                                Text(stringResource(R.string.planner_activity_end, shown(end)))
+                            }
+                            if (after == null) Text(stringResource(R.string.planner_activity_invalid), color = PlannerColors.Conflict)
+                        }
+                    },
+                    confirmButton = {
+                        TextButton(enabled = after != null && (start != session.start || end != session.end), onClick = {
+                            editingActivity = false
+                            after?.let { onPropose(context.getString(R.string.planner_title_move, item.name, shown(start) + "–" + shown(end)), it) }
+                        }) { Text(stringResource(R.string.planner_next)) }
+                    },
+                    dismissButton = { TextButton(onClick = { editingActivity = false }) { Text(stringResource(R.string.cancel)) } }
+                )
+            }
+        } else if (editable && ref != null && group != null) {
             val (gid, eid) = ref
             SecondaryButton(stringResource(R.string.planner_change_time), {
                 pickTime(context, item.start) { t ->
