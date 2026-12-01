@@ -42,11 +42,12 @@ import java.util.UUID
 @Composable
 internal fun CardLibraryDialog(
     onDismiss: () -> Unit,
-    onSelect: (CardItem) -> Unit
+    onSelect: (CardItem) -> Unit,
+    profileId: String? = null
 ) {
     val context = LocalContext.current
-    val store = remember(context) {
-        CardStore(context.applicationContext)
+    val store = remember(context, profileId) {
+        CardStore(context.applicationContext, profileId ?: fi.aikapolku.app.data.ProfileStore.currentId(context))
     }
 
     var cards by remember {
@@ -128,7 +129,10 @@ internal fun CardLibraryDialog(
                     val copyLabel = stringResource(R.string.kopioi)
                     val deleteLabel = stringResource(R.string.delete)
                     // Asukkaan mieluisat asiat (asukaskierros) ensimmäisinä, samassa vierityksessä korttien kanssa.
-                    val favorites = remember { fi.aikapolku.app.data.ResidentInfoStore(context.applicationContext).load().favorites }
+                    val favorites = remember(profileId) {
+                        if (profileId == null || profileId == fi.aikapolku.app.data.ProfileStore.currentId(context))
+                            fi.aikapolku.app.data.ResidentInfoStore(context.applicationContext).load().favorites else emptyList()
+                    }
                     Column(
                         modifier = Modifier
                             .weight(1f, fill = false)
