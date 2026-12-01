@@ -1419,4 +1419,25 @@
     <string name="planner_activity_invalid">Päättymisen on oltava aloituksen jälkeen ja kaikkien toimintakorttien on mahduttava uuteen aikaan.</string>
     <string name="planner_compare_residents">Asukasvertailu</string>
     <string name="planner_compare_week">Yhteinen viikko</string>
+    <string name="quick_setup_open">Luo yksikkö nopeasti</string>
+    <string name="quick_setup_info">Nopea käyttöönotto: määritä rakenne, asukkaat, yhteiset kohdat ja toiminnat. Muut asetukset jäävät oletuksiksi.</string>
+    <string name="quick_setup_save">Tallenna ja avaa viikko</string>
+    <string name="planner_add_own">Lisää oma tapahtuma</string>
+    <string name="planner_own_edit_title">Muokataan asukkaan %1$s omaa viikkoa</string>
+    <string name="planner_own_delete_title">Poistetaan asukkaan %1$s oma tapahtuma</string>
+    <string name="archive_title">Arkistointi ja tietojen hallinta</string>
+    <string name="archive_info">Tallenna salattu arkistotiedosto sovelluksen ulkopuolelle, esimerkiksi USB-tikulle. Arkisto säilyy, vaikka tyhjennät sovelluksen tiedot. Palautus korvaa nykyiset tiedot.</string>
+    <string name="archive_start">Arkistoi kaikki ja aloita alusta</string>
+    <string name="archive_restore">Palauta arkistosta</string>
+    <string name="archive_saved">Arkisto tallennettu ja tarkistettu</string>
+    <string name="archive_failed">Arkistoa ei saatu tallennettua tai tarkistettua. Nykyisiä tietoja ei tyhjennetty.</string>
+    <string name="archive_reset_confirm">Arkistotiedosto on luettu takaisin ja sen salaus tarkistettu. Varmista, että säilytät tiedoston ja salasanan. Tyhjennetäänkö nyt kaikki AikaPolun paikalliset tiedot? Myös asetukset ja lukitus nollautuvat.</string>
+    <string name="archive_reset_failed">Tyhjennys ei onnistunut. Arkistotiedosto on edelleen tallessa.</string>
+    <string name="example_create">Luo esimerkkiasumisyksikkö</string>
+    <string name="example_info">Lisää kuvitteellisen yksikön, kaksi alayksikköä, kymmenen demoasukasta, yhteiset ja yksilölliset viikko-ohjelmat ja kaksi päivätoimintaa. Nykyiset tiedot säilyvät.</string>
+    <string name="template_copy">Kopioi yksikkö uuden pohjaksi</string>
+    <string name="template_copy_info">Kopioi yksikkörakenteen, valmiiden kuvakorttien yhteiset tapahtumat ja yksikön yhteiset toimintaryhmät. Uusilla asukkailla on paikkamerkkinimet. Henkilökohtaisia ohjelmia, kuvia, äänitteitä, poikkeuksia, muistutuksia ja laiteliitoksia ei kopioida.</string>
+    <string name="unit_duplicate_name">Yksikkö on jo olemassa tällä nimellä. Valitse toinen nimi.</string>
+    <string name="unit_create_failed">Yksikön luominen epäonnistui</string>
+    <string name="unit_create_failed_info">Tarkista yksiköt ja asiakasprofiilit ennen uutta yritystä. Luonti voi olla osittain valmis.</string>
 </resources>
