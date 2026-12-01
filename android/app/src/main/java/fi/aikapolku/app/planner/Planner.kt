@@ -50,6 +50,8 @@ internal data class ItemSource(val kind: SourceKind, val groupId: String = "", v
  * Yksi kohta valittujen asukkaiden viikossa. Ryhmän kohta on yksi kohta, vaikka se olisi
  * monella asukkaalla ([residents]); asukkaan oma kohta on aina yhden asukkaan.
  */
+internal data class ResidentItem(val start: String, val end: String, val name: String, val cardPhoto: String)
+
 internal data class PlanItem(
     /** Tunniste: sama kaikille asukkaille, joilla kohta on (asukkaan päivän tunnus, omissa asukas edessä). */
     val key: String,
@@ -66,10 +68,17 @@ internal data class PlanItem(
     /** Valittujen asukkaiden määrä (kattavuus "2/3"). */
     val selected: Int,
     /** Asukkailla eri ajat (esim. toiminnan omat ajat): [start] on ensimmäisen. */
-    val timesDiffer: Boolean = false
+    val timesDiffer: Boolean = false,
+    val residentItems: Map<String, ResidentItem> = emptyMap()
 ) {
     val coverage: String get() = "${residents.size}/$selected"
     val allSelected: Boolean get() = residents.size == selected
+
+    /** Exact displayed time/name for this resident, including their recurring replacement. */
+    fun forResident(id: String): PlanItem {
+        val own = residentItems[id] ?: return this
+        return copy(start = own.start, end = own.end, name = own.name, cardPhoto = own.cardPhoto)
+    }
 }
 
 /** Saman asukkaan kaksi kohtaa päällekkäin samana päivänä. */
@@ -159,13 +168,16 @@ internal object Planner {
             val merged = linkedMapOf<String, PlanItem>()
             for (rid in selected) for ((key, e) in dayItems.getValue(rid)) {
                 val prev = merged[key]
+                val individual = ResidentItem(e.time, e.until, nameOf(rid, e), e.cardPhoto)
                 merged[key] = if (prev == null) {
                     PlanItem(
                         key = key, day = d, start = e.time, end = e.until, name = nameOf(rid, e), cardPhoto = e.cardPhoto,
-                        kind = e.kind, source = sourceOf(e.id, all), residents = listOf(rid), selected = selected.size
+                        kind = e.kind, source = sourceOf(e.id, all), residents = listOf(rid), selected = selected.size,
+                        residentItems = mapOf(rid to individual)
                     )
                 } else if (rid in prev.residents) prev
-                else prev.copy(residents = prev.residents + rid, timesDiffer = prev.timesDiffer || prev.start != e.time || prev.end != e.until)
+                else prev.copy(residents = prev.residents + rid, timesDiffer = prev.timesDiffer || prev.start != e.time || prev.end != e.until,
+                    residentItems = prev.residentItems + (rid to individual))
             }
             byDay[d] = merged.values.sortedWith(compareBy({ WeekSchedule.minutesOf(it.start) }, { it.name }))
             for (rid in selected) conflicts += conflictsFor(rid, d, dayItems.getValue(rid))
@@ -206,7 +218,8 @@ internal object Planner {
     /** Muutoksen vaikutus: verrataan viikkoa ennen ja jälkeen (samat valitut asukkaat). */
     fun impact(before: PlanWeek, after: PlanWeek): PlanImpact {
         fun signature(w: PlanWeek, rid: String): List<String> = (1..7).flatMap { d ->
-            w.days[d].orEmpty().filter { rid in it.residents }.map { "$d|${it.key}|${it.start}|${it.end}|${it.name}" }
+            w.days[d].orEmpty().filter { rid in it.residents }.map { it.forResident(rid) }
+                .map { "$d|${it.key}|${it.start}|${it.end}|${it.name}" }
         }.sorted()
         val residents = (before.residents + after.residents).distinct()
         val affected = residents.filter { signature(before, it) != signature(after, it) }
