@@ -49,6 +49,29 @@ class ScopedMovesTest {
         assertEquals("07:30", week(date.plusWeeks(1)).item(1, key)!!.forResident("a").start)
     }
 
+    @Test fun twoResidentsFromDifferentSubunitsBothMoveWithoutChangingOthers() {
+        val koivu = sub.copy(members = listOf("aino", "eero"))
+        val manty = sub.copy(id = "manty", name = "Mänty", members = listOf("emma", "juhani"))
+        val all = listOf(root, koivu, manty)
+        val residents = listOf("aino", "eero", "emma", "juhani")
+        val targets = setOf("aino", "emma")
+        val before = Planner.week(residents, all, emptyMap(), date)
+        val recurring = ScopedMoves.weekly(all, root.id, card.id, targets, "08:00", false)!!
+        val after = Planner.week(residents, recurring, emptyMap(), date)
+        assertEquals(targets, Planner.impact(before, after).affected.toSet())
+        for (id in residents) assertEquals(if (id in targets) "08:00" else "07:30",
+            after.item(1, key)!!.forResident(id).start)
+        assertEquals(card.time, recurring.first().plan.events.single().time)
+        val once = ScopedMoves.dated(emptyMap(), emptyMap(),
+            targets.associateWith { before.item(1, key)!!.residentItems.getValue(it).event },
+            date, "08:15", { ChangeReveal.NOW }, { java.util.UUID.randomUUID().toString() })!!
+        assertEquals(targets, once.keys)
+        val dated = Planner.week(residents, all, emptyMap(), date, personalChanges = { once[it].orEmpty() })
+        assertEquals(targets, Planner.impact(before, dated).affected.toSet())
+        assertEquals("08:15", dated.item(1, key)!!.forResident("emma").start)
+        assertEquals("07:30", dated.item(1, key)!!.forResident("juhani").start)
+    }
+
     @Test fun existingReplacementAndDurationArePreserved() {
         val event = card.copy(id = key, ongoing = true, until = "08:00")
         val existing = EventChange("existing", date, key, ChangeType.REPLACE, cardName = "Oma aamupala")
