@@ -124,6 +124,9 @@ internal class ClientDay(
     private val leaveTitle: (Leave) -> String = { "" }
 ) : DaySource {
 
+    override fun scheduledDates(): Set<LocalDate> =
+        own.scheduledDates() + groups.flatMap { it.plan.scheduledDates() }
+
     /**
      * Asiakkaan muutokset ja ryhmien muutokset yhdessä. Asiakkaan oma muutos samaan kohtaan
      * samana päivänä menee ryhmän muutoksen edelle (esim. ryhmän uinti peruttu, Mikolla oma).
