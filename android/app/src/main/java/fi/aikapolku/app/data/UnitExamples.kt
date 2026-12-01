@@ -58,19 +58,17 @@ internal object UnitExamples {
 
     /** Copies only reusable structure, built-in card events and shared activities.
      * No original profile identifiers, individual events, pictures, audio, links or notes. */
+    /** Copy structure and reusable shared schedules only; residents are added explicitly later. */
     fun copyTemplate(context: Context, sourceId: String, name: String): List<String> {
         val store = GroupStore(context)
         val all = store.load()
         val root = all.first { it.id == sourceId && it.kind == GroupKind.UNIT }
         require(name.isNotBlank() && all.none { it.kind == GroupKind.UNIT && it.name.equals(name.trim(), true) })
-        val oldIds = Units.residents(root, all)
-        require(oldIds.all { old -> ProfileStore.list(context).any { it.id == old } })
-        val ids = oldIds.mapIndexed { i, old -> old to ProfileStore.add(context, "Asukas " + (i + 1)).id }.toMap()
-        val copied = UnitTemplate.copy(all, sourceId, name.trim(), ids, { key ->
+        val copied = UnitTemplate.copy(all, root.id, name.trim(), emptyMap(), { key ->
             CardArt.templates.firstOrNull { it.id == key }?.let { context.getString(it.nameRes) }
         }, ::id)
         store.save(UnitOverrides.reconcile(all + copied))
-        return ids.values.toList()
+        return emptyList()
     }
 }
 
@@ -82,10 +80,10 @@ internal object UnitTemplate {
         val tree = all.filter { it.kind == GroupKind.UNIT && (it.id == sourceId ||
             Units.ancestors(it, all).any { ancestor -> ancestor.id == sourceId }) }
         val oldResidents = Units.residents(source, all).toSet()
-        require(residents.keys == oldResidents && residents.values.toSet().size == residents.size)
+        require(residents.keys.all { it in oldResidents } && residents.values.toSet().size == residents.size)
         val unitIds = tree.associate { it.id to newId() }
         fun plan(p: WeekPlan) = p.copy(events = p.events.mapNotNull { event ->
-            if (event.kind != EventKind.CARD || !event.cardPhoto.startsWith("builtin:")) return@mapNotNull null
+            if (event.onceDate.isNotBlank() || event.kind != EventKind.CARD || !event.cardPhoto.startsWith("builtin:")) return@mapNotNull null
             val label = builtinName(event.cardPhoto.removePrefix("builtin:")) ?: return@mapNotNull null
             event.copy(id = newId(), cardName = label, programId = "", notify = false, notifyBefore = 0)
         })
