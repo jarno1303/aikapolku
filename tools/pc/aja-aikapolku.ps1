@@ -161,6 +161,8 @@ $uusiSkripti = "$wt\tools\pc\aja-aikapolku.ps1"
 if (Test-Path $uusiSkripti) { Copy-Item $uusiSkripti "$repo\tarkistukset\aja-aikapolku.ps1" -Force -ErrorAction SilentlyContinue }
 $kahdenSkripti = "$wt\tools\pc\kahden-puhelimen-testi.ps1"
 if (Test-Path $kahdenSkripti) { Copy-Item $kahdenSkripti "$repo\tarkistukset\kahden-puhelimen-testi.ps1" -Force -ErrorAction SilentlyContinue }
+$tablettiSkripti = "$wt\tools\pc\yhdista-tabletti.ps1"
+if (Test-Path $tablettiSkripti) { Copy-Item $tablettiSkripti "$repo\tarkistukset\yhdista-tabletti.ps1" -Force -ErrorAction SilentlyContinue }
 
 # Kahden laitteen siirtotesti (vain onnistuneesta käännöksestä).
 if ($kaksiLaitetta) {
