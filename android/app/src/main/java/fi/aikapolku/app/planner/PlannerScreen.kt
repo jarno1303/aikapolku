@@ -898,3 +898,87 @@ private fun ImpactDialog(p: PendingChange, names: Map<String, String>, selected:
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } }
     )
 }
+
+
+/** Explicit scope; no shared edit is selected implicitly. */
+@Composable
+private fun ScopedMoveDialog(item: PlanItem, focusedResident: String?, date: LocalDate,
+                             weeklyIds: List<String>, names: Map<String, String>, recurring: Boolean,
+                             shared: Boolean, onDismiss: () -> Unit,
+                             onSubmit: (Set<String>, String, Boolean, Boolean) -> Boolean) {
+    val context = LocalContext.current
+    val focused = focusedResident?.takeIf { it in item.residents }
+    val initial = focused ?: item.residents.singleOrNull()
+    var scope by remember { mutableStateOf(if (initial != null) "one" else "selected") }
+    var picked by remember { mutableStateOf(initial?.let { setOf(it) } ?: emptySet()) }
+    var once by remember { mutableStateOf(true) }
+    var time by remember { mutableStateOf(initial?.let { item.forResident(it).start } ?: item.start) }
+    var error by remember { mutableStateOf(false) }
+    val options = item.residents.filter { once || it in weeklyIds }
+    val ids = when (scope) {
+        "one" -> setOfNotNull(initial).intersect(options.toSet())
+        "all" -> if (once) options.toSet() else weeklyIds.toSet()
+        else -> picked.intersect(options.toSet())
+    }
+    val whole = shared && scope == "all" && !once
+    AdaptiveAlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.planner_scope_title)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(item.name, fontWeight = FontWeight.Bold)
+                Text(date.format(java.time.format.DateTimeFormatter.ofPattern("d.M.yyyy")))
+                OutlinedButton(onClick = { pickTime(context, time) { time = it; error = false } },
+                    modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.planner_scope_new_time, shown(time))) }
+                Text(stringResource(R.string.planner_scope_who), fontWeight = FontWeight.SemiBold)
+                if (initial != null) Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                    .clickable(role = Role.RadioButton) { scope = "one"; error = false }, verticalAlignment = Alignment.CenterVertically) {
+                    RadioButton(selected = scope == "one", onClick = null)
+                    Text(stringResource(R.string.planner_scope_one, names[initial] ?: "?"))
+                }
+                if (shared) {
+                    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                        .clickable(role = Role.RadioButton) { scope = "selected"; error = false }, verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(selected = scope == "selected", onClick = null)
+                        Text(stringResource(R.string.planner_scope_selected))
+                    }
+                    if (scope == "selected") options.forEach { id ->
+                        ResidentCheck(names[id] ?: "?", id in picked, 1) { on ->
+                            picked = if (on) picked + id else picked - id; error = false
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                        .clickable(role = Role.RadioButton) { scope = "all"; error = false }, verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(selected = scope == "all", onClick = null)
+                        Text(stringResource(R.string.planner_scope_all))
+                    }
+                }
+                Text(stringResource(R.string.planner_scope_repeat), fontWeight = FontWeight.SemiBold)
+                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                    .clickable(role = Role.RadioButton) { once = true; error = false }, verticalAlignment = Alignment.CenterVertically) {
+                    RadioButton(selected = once, onClick = null)
+                    Text(stringResource(R.string.planner_scope_once))
+                }
+                if (recurring) Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                    .clickable(role = Role.RadioButton) { once = false; error = false }, verticalAlignment = Alignment.CenterVertically) {
+                    RadioButton(selected = !once, onClick = null)
+                    Text(stringResource(R.string.planner_scope_weekly))
+                }
+                if (whole) Text(stringResource(R.string.planner_scope_whole_warning), color = PlannerColors.Conflict)
+                HorizontalDivider()
+                Text(stringResource(R.string.planner_scope_affected, ids.size), fontWeight = FontWeight.Bold)
+                ids.forEach { id ->
+                    val old = item.residentItems[id]?.start
+                    Text((names[id] ?: "?") + " · " + (old?.let { shown(it) + " → " } ?: "") + shown(time))
+                }
+                if (error) Text(stringResource(R.string.planner_scope_invalid), color = PlannerColors.Conflict)
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = ids.isNotEmpty(), onClick = { error = !onSubmit(ids, time, once, whole) }) {
+                Text(stringResource(R.string.planner_next))
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } }
+    )
+}
