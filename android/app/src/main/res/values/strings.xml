@@ -1480,4 +1480,7 @@
     <string name="planner_scope_save_failed">Muutosta ei voitu tallentaa. Tarkista asukkaiden ajat ennen uutta yritystä.</string>
     <string name="planner_scope_resident_times">Asukaskohtaiset kellonajat</string>
     <string name="planner_scope_show_added">Lisätään myös nykyiseen näkymään: %1$s.</string>
+    <string name="planner_time_changed">AIKAMUUTOS</string>
+    <string name="planner_time_changed_date">Vain tämä päivä</string>
+    <string name="planner_time_changed_recurring">Toistuva aikapoikkeus</string>
 </resources>
