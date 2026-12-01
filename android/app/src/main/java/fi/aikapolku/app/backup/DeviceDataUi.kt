@@ -53,6 +53,56 @@ internal fun DeviceDataSettings() {
     var restoreBytes by remember { mutableStateOf<ByteArray?>(null) }
     var confirmErase by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
+    var archivePassword by remember { mutableStateOf<String?>(null) }
+    var askArchive by remember { mutableStateOf(false) }
+    var archiveVerified by remember { mutableStateOf(false) }
+    var deletingArchive by remember { mutableStateOf<Pair<Uri, String>?>(null) }
+
+    // Archive is an independent, encrypted document outside application-private data.
+    // No reset before writing, reading back and decrypting the exact saved bytes.
+    val saveArchive = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+        val password = archivePassword
+        archivePassword = null
+        if (uri != null && password != null) {
+            busy = true
+            scope.launch {
+                val ok = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val bytes = DeviceBackup.create(context, password)
+                        val resolver = context.contentResolver
+                        resolver.openOutputStream(uri, "wt")?.use { it.write(bytes) } ?: error("Archive write")
+                        resolver.openInputStream(uri)?.use { input ->
+                            val buffer = ByteArray(65536)
+                            var offset = 0
+                            while (offset < bytes.size) {
+                                val n = input.read(buffer, 0, minOf(buffer.size, bytes.size - offset))
+                                if (n <= 0) error("Archive incomplete")
+                                for (i in 0 until n) if (buffer[i] != bytes[offset + i]) error("Archive mismatch")
+                                offset += n
+                            }
+                            require(input.read() == -1)
+                        } ?: error("Archive read")
+                        DeviceBackup.read(bytes, password)
+                    }.isSuccess
+                }
+                busy = false
+                archiveVerified = ok
+                message = context.getString(if (ok) R.string.archive_saved else R.string.archive_failed)
+            }
+        }
+    }
+
+    val pickDeleteArchive = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            val name = runCatching {
+                context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME),
+                    null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
+            }.getOrNull()
+            if (name != null && name.startsWith("AikaPolku_arkisto_") && name.endsWith(".aikapolku"))
+                deletingArchive = uri to name
+            else message = context.getString(R.string.archive_delete_invalid)
+        }
+    }
 
     val pickFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) {
@@ -66,9 +116,89 @@ internal fun DeviceDataSettings() {
     }
     val pickBackup = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
-            restoreBytes = runCatching { context.contentResolver.openInputStream(uri)?.use { it.readBytes() } }.getOrNull()
-            if (restoreBytes == null) message = context.getString(R.string.backup_failed)
+            busy = true
+            scope.launch {
+                restoreBytes = withContext(Dispatchers.IO) {
+                    runCatching {
+                        context.contentResolver.openInputStream(uri)?.use { input ->
+                            val out = java.io.ByteArrayOutputStream()
+                            val buffer = ByteArray(65536)
+                            var size = 0L
+                            while (true) {
+                                val n = input.read(buffer)
+                                if (n < 0) break
+                                size += n
+                                // Include a little headroom for archive headers/encryption.
+                                require(size <= BackupArchive.MAX_TOTAL_BYTES.toLong() + 8L * 1024 * 1024)
+                                out.write(buffer, 0, n)
+                            }
+                            out.toByteArray()
+                        }
+                    }.getOrNull()
+                }
+                busy = false
+                if (restoreBytes == null) message = context.getString(R.string.backup_failed)
+            }
         }
+    }
+
+    Text(stringResource(R.string.archive_title), fontWeight = FontWeight.Bold)
+    Text(stringResource(R.string.archive_info), fontSize = 14.sp, color = AppColors.Muted)
+    PrimaryButton(stringResource(R.string.archive_start), { askArchive = true },
+        modifier = Modifier.fillMaxWidth(), enabled = !busy)
+    SecondaryButton(stringResource(R.string.archive_restore), {
+        CaregiverSession.keepOpenForOwnPicker()
+        pickBackup.launch(arrayOf("*/*"))
+    }, modifier = Modifier.fillMaxWidth(), enabled = !busy)
+
+    TextButton(enabled = !busy, onClick = {
+        CaregiverSession.keepOpenForOwnPicker()
+        pickDeleteArchive.launch(arrayOf("*/*"))
+    }) { Text(stringResource(R.string.archive_delete), color = MaterialTheme.colorScheme.error) }
+    deletingArchive?.let { (uri, name) ->
+        AlertDialog(
+            onDismissRequest = { deletingArchive = null },
+            title = { Text(stringResource(R.string.archive_delete)) },
+            text = { Text(stringResource(R.string.archive_delete_confirm, name)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    deletingArchive = null
+                    busy = true
+                    scope.launch {
+                        val ok = withContext(Dispatchers.IO) {
+                            runCatching { android.provider.DocumentsContract.deleteDocument(context.contentResolver, uri) }.getOrDefault(false)
+                        }
+                        busy = false
+                        message = context.getString(if (ok) R.string.archive_deleted else R.string.archive_delete_failed)
+                    }
+                }) { Text(stringResource(R.string.delete), color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { deletingArchive = null }) { Text(stringResource(R.string.cancel)) } }
+        )
+    }
+
+    if (askArchive) {
+        PasswordTwiceDialog(stringResource(R.string.archive_start), onDismiss = { askArchive = false }) { password ->
+            askArchive = false
+            archivePassword = password
+            CaregiverSession.keepOpenForOwnPicker()
+            val stamp = java.time.LocalDateTime.now().format(java.time.format.DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss"))
+            saveArchive.launch("AikaPolku_arkisto_" + stamp + "_" + java.util.UUID.randomUUID().toString().take(8) + ".aikapolku")
+        }
+    }
+    if (archiveVerified) {
+        AlertDialog(
+            onDismissRequest = { archiveVerified = false },
+            title = { Text(stringResource(R.string.archive_saved)) },
+            text = { Text(stringResource(R.string.archive_reset_confirm)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    archiveVerified = false
+                    if (!DeviceBackup.eraseAll(context)) message = context.getString(R.string.archive_reset_failed)
+                }) { Text(stringResource(R.string.device_erase_confirm), color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { archiveVerified = false }) { Text(stringResource(R.string.cancel)) } }
+        )
     }
 
     Text(stringResource(R.string.autobackup_title), fontWeight = FontWeight.Bold)
@@ -88,9 +218,9 @@ internal fun DeviceDataSettings() {
                     message = context.getString(if (ok) R.string.autobackup_done else R.string.autobackup_error)
                 }
             },
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.fillMaxWidth(), enabled = !busy
         )
-        TextButton(onClick = { AutoBackup.disable(context) }) { Text(stringResource(R.string.autobackup_disable)) }
+        TextButton(enabled = !busy, onClick = { AutoBackup.disable(context) }) { Text(stringResource(R.string.autobackup_disable)) }
     } else {
         PrimaryButton(
             text = stringResource(R.string.autobackup_enable),
@@ -107,9 +237,9 @@ internal fun DeviceDataSettings() {
             CaregiverSession.keepOpenForOwnPicker()
             pickBackup.launch(arrayOf("*/*"))
         },
-        modifier = Modifier.fillMaxWidth()
+        modifier = Modifier.fillMaxWidth(), enabled = !busy
     )
-    TextButton(onClick = { confirmErase = true }) {
+    TextButton(enabled = !busy, onClick = { confirmErase = true }) {
         Text(stringResource(R.string.device_erase), color = MaterialTheme.colorScheme.error)
     }
     if (busy) Text(stringResource(R.string.backup_working))
