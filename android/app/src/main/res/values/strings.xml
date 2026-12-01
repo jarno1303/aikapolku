@@ -1440,4 +1440,12 @@
     <string name="unit_duplicate_name">Yksikkö on jo olemassa tällä nimellä. Valitse toinen nimi.</string>
     <string name="unit_create_failed">Yksikön luominen epäonnistui</string>
     <string name="unit_create_failed_info">Tarkista yksiköt ja asiakasprofiilit ennen uutta yritystä. Luonti voi olla osittain valmis.</string>
+    <string name="archive_delete">Poista arkistotiedosto</string>
+    <string name="archive_delete_invalid">Valitse AikaPolun arkistotiedosto (AikaPolku_arkisto_… .aikapolku).</string>
+    <string name="archive_delete_confirm">Poistetaanko %1$s pysyvästi? Tätä ei voi perua. Aktiivisen yksikön tiedot eivät muutu.</string>
+    <string name="archive_deleted">Arkistotiedosto poistettu.</string>
+    <string name="archive_delete_failed">Arkistotiedostoa ei voitu poistaa. Tarkista kansion kirjoitusoikeus tai poista tiedosto tiedostonhallinnassa.</string>
+    <string name="planner_event_end">Päättyy %1$s</string>
+    <string name="planner_event_no_end">Ei päättymisaikaa</string>
+    <string name="planner_event_invalid_end">Päättymisajan on oltava alkamisajan jälkeen.</string>
 </resources>
