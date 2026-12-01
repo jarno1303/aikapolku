@@ -70,7 +70,9 @@ internal fun WeekEventDialog(
     /** Ryhmän rungossa vain kortit: Päiväohjelma-valintaa ei näytetä. */
     allowPrograms: Boolean = true,
     /** Muokattaessa: siirtotoiminnot (Siirrä ylös / alas / toiseen päivään). */
-    extraActions: List<Pair<String, () -> Unit>> = emptyList()
+    extraActions: List<Pair<String, () -> Unit>> = emptyList(),
+    profileId: String? = null,
+    allowMoveDay: Boolean = false
 ) {
     val startMinutes = initial?.let { WeekSchedule.minutesOf(it.time) } ?: initialTime?.let { WeekSchedule.minutesOf(it) } ?: (8 * 60)
     var hour by remember { mutableIntStateOf(startMinutes / 60) }
@@ -260,7 +262,7 @@ internal fun WeekEventDialog(
                     }
                 }
 
-                if (initial == null) {
+                if (initial == null || allowMoveDay) {
                     Text(stringResource(R.string.week_days), fontWeight = FontWeight.SemiBold)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         (1..7).forEach { d ->
@@ -268,13 +270,13 @@ internal fun WeekEventDialog(
                             val full = dayName(d)
                             FilterChip(
                                 selected = on,
-                                onClick = { days = if (on) days - d else days + d; error = "" },
+                                onClick = { days = if (initial != null) setOf(d) else if (on) days - d else days + d; error = "" },
                                 label = { Text(dayShort(d)) },
                                 modifier = Modifier.widthIn(min = 48.dp).semantics { contentDescription = full }
                             )
                         }
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (initial == null) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         TextButton(onClick = { days = (1..5).toSet() }) { Text(stringResource(R.string.week_weekdays)) }
                         TextButton(onClick = { days = (1..7).toSet() }) { Text(stringResource(R.string.week_every_day)) }
                     }
@@ -315,13 +317,14 @@ internal fun WeekEventDialog(
                             cardPhoto = if (kind == EventKind.CARD) cardPhoto else "",
                             notify = notify,
                             notifyBefore = if (notify) notifyBefore else 0,
-                            ongoing = kind == EventKind.CARD && ongoing
+                            ongoing = kind == EventKind.CARD && ongoing,
+                            until = if (kind == EventKind.CARD && ongoing) initial?.until.orEmpty() else ""
                         )
                         if (categoryChoice.first && categoryKey != null) {
                             fi.aikapolku.app.data.CategoryStore.set(context, categoryKey, categoryChoice.second)
                         }
                         onSave(
-                            if (initial != null) listOf(build(initial.id, initial.day))
+                            if (initial != null) listOf(build(initial.id, if (allowMoveDay) days.single() else initial.day))
                             else days.sorted().map { build(UUID.randomUUID().toString(), it) }
                         )
                     }
@@ -335,6 +338,7 @@ internal fun WeekEventDialog(
 
     if (showLibrary) {
         CardLibraryDialog(
+            profileId = profileId,
             onDismiss = { showLibrary = false },
             onSelect = { card ->
                 cardName = card.name
