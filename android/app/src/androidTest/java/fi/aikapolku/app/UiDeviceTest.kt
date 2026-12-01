@@ -53,6 +53,10 @@ abstract class UiDeviceTest {
         IdlingPolicies.setMasterPolicyTimeout(30, TimeUnit.SECONDS)
         IdlingPolicies.setIdlingResourceTimeout(30, TimeUnit.SECONDS)
         if (keepsData) {
+            // Vain pyydettäessä: muuten (esim. "aja kaikki" Android Studiossa) laitteen tiedot jäisivät tyhjiksi.
+            org.junit.Assume.assumeTrue(InstrumentationRegistry.getArguments().getString("esittely") == "true")
+            // Keskeytyneen testiajon talteenotto ensin: esittelyn talteen tulevat laitteen omat tiedot.
+            PrefsSnapshot.restoreLeftover(ctx)
             if (PrefsSnapshot.has(ctx, PrefsSnapshot.ESITTELY)) PrefsSnapshot.clearAll(ctx)
             else PrefsSnapshot.save(ctx, PrefsSnapshot.ESITTELY)
         } else {

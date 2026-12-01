@@ -51,6 +51,8 @@ internal object CategoryStore {
         "dinner" to Category.MEAL, "evening_snack" to Category.MEAL, "lunch" to Category.MEAL,
         "brush_teeth" to Category.HYGIENE, "dress" to Category.HYGIENE, "toilet" to Category.HYGIENE,
         "wash_hands" to Category.HYGIENE,
+        // Lääkäri on terveystieto: kotinäytön widget näyttää sen yksityisenä (1.12.2026).
+        "doctor" to Category.HEALTH,
         "outdoors" to Category.OUTDOOR, "exercise" to Category.OUTDOOR,
         "sleep" to Category.REST, "rest" to Category.REST, "break" to Category.REST,
         "free_time" to Category.REST, "reading" to Category.REST, "gaming" to Category.REST,

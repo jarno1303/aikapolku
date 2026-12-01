@@ -583,7 +583,8 @@ internal fun CaregiverDayList(
                 refresh++
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
             },
-            onWeekly = { chosen ->
+            // Kertakohta on vain tälle päivälle: ei viikkosiirtoa.
+            onWeekly = if (DayChanges.isAddedId(original.id)) null else { chosen ->
                 val groups = GroupStore(app)
                 val result = Moves.weekly(
                     WeekStore(app, me).load(), groups.load(), me, original.id, state.date, chosen

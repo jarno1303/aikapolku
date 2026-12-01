@@ -536,7 +536,9 @@ internal fun QuickChangeScreen(initialDayOffset: Int, initialEventId: String?, o
             val chosen = WeekSchedule.formatTime(hour, minute)
             PrimaryButton(
                 text = stringResource(R.string.quick_next),
-                enabled = WeekSchedule.minutesOf(chosen) > WeekSchedule.minutesOf(e.time) && chosen != e.until,
+                // Päättyy aiemmin: alun jälkeen ja ennen suunniteltua loppua.
+                enabled = WeekSchedule.minutesOf(chosen) > WeekSchedule.minutesOf(e.time) &&
+                    (e.until.isBlank() || WeekSchedule.minutesOf(chosen) < WeekSchedule.minutesOf(e.until)),
                 onClick = { stage = Stage.CONFIRM },
                 modifier = Modifier.fillMaxWidth()
             )
@@ -545,21 +547,28 @@ internal fun QuickChangeScreen(initialDayOffset: Int, initialEventId: String?, o
         Stage.CONFIRM -> {
             val adding = type == ChangeType.ADD
             val changeId = existing?.id ?: newChangeId
+            // Uusi loppuaika siirretylle kohdalle: siirto säilyy (yksi muutos kohtaa kohden).
+            val keepMove = type == ChangeType.END && existing?.type == ChangeType.MOVE
             val draft = EventChange(
                 id = changeId,
                 date = date,
                 eventId = if (adding) DayChanges.addedEventId(changeId) else (event?.id ?: ""),
-                type = type,
+                type = if (keepMove) ChangeType.MOVE else type,
                 kind = kind,
                 programId = if ((type == ChangeType.REPLACE || adding) && kind == EventKind.PROGRAM && step == null) programId else "",
                 cardName = if ((type == ChangeType.REPLACE || adding) && (kind == EventKind.CARD || step != null)) cardName else "",
                 cardPhoto = if ((type == ChangeType.REPLACE || adding) && (kind == EventKind.CARD || step != null)) cardPhoto else "",
-                time = if (type == ChangeType.MOVE || adding) WeekSchedule.formatTime(hour, minute) else "",
+                time = when {
+                    keepMove -> existing?.time ?: ""
+                    type == ChangeType.MOVE || adding -> WeekSchedule.formatTime(hour, minute)
+                    else -> ""
+                },
                 until = if (type == ChangeType.END) WeekSchedule.formatTime(hour, minute) else (existing?.until ?: ""),
                 reason = reason.trim(),
                 voicePath = voicePath,
                 autoPlayVoice = autoPlay && voicePath.isNotBlank(),
-                reveal = shownReveal,
+                // Loppuaika ratkaisee heti, missä asukas on: näkyy aina heti.
+                reveal = if (type == ChangeType.END) ChangeReveal.NOW else shownReveal,
                 showOriginal = showOriginal,
                 stepId = step?.id ?: "",
                 stepName = step?.name ?: "",
@@ -614,6 +623,8 @@ internal fun QuickChangeScreen(initialDayOffset: Int, initialEventId: String?, o
                     onVoicePathChange = { voicePath = it },
                     onAutoPlayChange = { autoPlay = it }
                 )
+                // Uusi loppuaika näkyy aina heti (se ratkaisee, missä asukas on).
+                if (type != ChangeType.END) {
                 Text(stringResource(R.string.change_reveal_title), fontWeight = FontWeight.SemiBold)
                 listOfNotNull(
                     Triple(ChangeReveal.NOW, R.string.change_reveal_now, R.string.change_reveal_now_info),
@@ -641,6 +652,7 @@ internal fun QuickChangeScreen(initialDayOffset: Int, initialEventId: String?, o
                             )
                         }
                     }
+                }
                 }
                 // Vaiheittainen ilmoitus: ensin näkyminen (yllä), sitten muistutus ennen tapahtumaa.
                 // Koskee koko tapahtumaa, ei päiväohjelman yksittäistä vaihetta.

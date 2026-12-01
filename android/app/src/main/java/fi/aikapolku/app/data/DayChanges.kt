@@ -198,7 +198,8 @@ internal object DayChanges {
             // Kertakohta näkyy käyttäjälle vasta, kun sen muutos näkyy (esim. "edellisenä iltana").
             if (isAddedId(e.id) && change == null) return@mapNotNull null
             // Koko tapahtuman muutos korvaa vaihemuutokset (esim. peruttu ohjelma).
-            val steps = if (change == null) own.filter { it.isStep } else emptyList()
+            // Kertakohdan muutos on itse kohta: sen päiväohjelman vaihemuutokset pätevät.
+            val steps = if (change == null || change.isAdded) own.filter { it.isStep } else emptyList()
             DayEntry(if (change != null) effective(e, change) else e, e, change, steps)
         }.sortedWith(compareBy({ WeekSchedule.minutesOf(it.event.time) }, { it.event.id }))
 
@@ -284,7 +285,8 @@ internal object DayChanges {
     /** Päivän vaihemuutokset ohjelmalle: kaikki sen päivän tapahtumat, joissa ohjelma on. */
     fun stepChangesFor(plan: DaySource, changes: List<EventChange>, date: LocalDate, programId: String): List<EventChange> {
         val eventIds = plan.eventsFor(date)
-            .filter { it.kind == EventKind.PROGRAM && it.programId == programId && wholeChange(changes, date, it.id) == null }
+            .filter { it.kind == EventKind.PROGRAM && it.programId == programId &&
+                wholeChange(changes, date, it.id)?.takeUnless { c -> c.isAdded } == null }
             .map { it.id }.toSet()
         return changes.filter { it.date == date && it.isStep && it.eventId in eventIds }.distinctBy { it.stepId }
     }
