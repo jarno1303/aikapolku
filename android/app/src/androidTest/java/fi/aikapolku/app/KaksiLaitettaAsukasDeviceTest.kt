@@ -177,6 +177,17 @@ class KaksiLaitettaAsukasDeviceTest {
             afterProgram >= 1 && WeekStore(app).load().events.any { it.cardName == CHANGED_NAME },
             "purettu $afterProgram"
         )
+        val local = ProfileStore.currentId(app)
+        val day = java.time.LocalDate.now()
+        val source = fi.aikapolku.app.data.ClientWeek.load(app, local)
+        val changes = fi.aikapolku.app.data.ChangeStore(app, local).load()
+        val rows = fi.aikapolku.app.data.DayChanges.entries(source.eventsFor(day), source.withGroupChanges(changes), day, null)
+        r.check("4 kertakohta siirtyi", rows.any { it.event.cardName == "Kertameno KAKSI" && it.event.time == "12:00" })
+        r.check("4 oma päivämuutos siirtyi", rows.any { it.event.id == KaksiLaitetta.AINO_EVENT && it.event.time == "11:00" })
+        val times = fi.aikapolku.app.data.GroupStore(app).load().flatMap { it.eventTimes }
+        r.check("4 oma viikoittainen aikapoikkeus siirtyi", times.any { it.memberId == local && it.time == "06:45" })
+        r.check("4 toisen aikapoikkeus ja kertakohta eivät vuoda", times.none { it.memberId != local || it.time == "09:45" } &&
+            !prefsText(app).contains("SALAINEN-KERTAMENO-EERO"))
         r.check("5 uusi kuva siirtyi (yhteensä 2)", newFiles(syncDir, before) == 2, "uusia tiedostoja ${newFiles(syncDir, before)}")
         runBlocking { PlaceSync.syncNow(app) }
 
