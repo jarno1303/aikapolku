@@ -235,7 +235,7 @@ internal class ChangeStore(context: Context, profileId: String = ProfileStore.cu
     fun load(): List<EventChange> = decode(prefs.getString(KEY, null))
 
     fun save(changes: List<EventChange>) {
-        prefs.edit().putString(KEY, encode(changes)).commit()
+        check(prefs.edit().putString(KEY, encode(changes)).commit()) { "Day change save failed" }
     }
 
     fun upsert(change: EventChange) {
