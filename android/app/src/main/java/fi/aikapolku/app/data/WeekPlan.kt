@@ -46,8 +46,16 @@ internal data class WeekEvent(
      * Kestävän tapahtuman loppu (esim. päivätoiminta klo 14.00): sen jälkeen tapahtuma ei ole
      * enää "nyt". Tyhjä = kestää seuraavaan tapahtumaan asti.
      */
-    val until: String = ""
-)
+    val until: String = "",
+    /** ISO date for one-off events; empty means recurring (legacy A/B or every week). */
+    val onceDate: String = "",
+    /** Explicit weekly repeat, including both weeks in an alternating plan. */
+    val everyWeek: Boolean = false
+) {
+    fun scheduledDate(): LocalDate? = onceDate.takeIf { it.isNotBlank() }?.let {
+        runCatching { LocalDate.parse(it) }.getOrNull()
+    }
+}
 
 /** Yksi tuleva ilmoitus: kenen profiilin tapahtuma, minä päivänä ja milloin ilmoitetaan. */
 internal data class Reminder(
@@ -71,6 +79,7 @@ internal data class WeekPlan(
     override fun eventsFor(date: LocalDate): List<WeekEvent> = WeekSchedule.eventsFor(this, date)
     override fun event(id: String): WeekEvent? = events.firstOrNull { it.id == id }
     override fun eventIds(): Set<String> = events.map { it.id }.toSet()
+    override fun scheduledDates(): Set<LocalDate> = events.mapNotNull { it.scheduledDate() }.toSet()
 }
 
 /**
@@ -85,6 +94,7 @@ internal interface DaySource {
     fun event(id: String): WeekEvent?
     /** Kaikki tunnukset, joihin muutos voi viitata (vanhojen muutosten siivous). */
     fun eventIds(): Set<String>
+    fun scheduledDates(): Set<LocalDate> = emptySet()
 }
 
 /** Viikko-ohjelman päättely: puhdas logiikka, testattavissa ilman laitetta. */
@@ -111,14 +121,15 @@ internal object WeekSchedule {
     /** Päivän tapahtumat kellonajan mukaan. */
     fun eventsFor(plan: WeekPlan, date: LocalDate): List<WeekEvent> {
         val week = weekOf(plan, date)
-        return eventsOn(plan, date.dayOfWeek.value, week)
+        return (eventsOn(plan, date.dayOfWeek.value, week) + plan.events.filter { it.scheduledDate() == date })
+            .sortedWith(compareBy({ minutesOf(it.time) }, { it.id }))
     }
 
     /** Viikonpäivän tapahtumat muokkausta varten. Ilman vuoroviikkoja näytetään viikko A. */
     fun eventsOn(plan: WeekPlan, day: Int, week: Int): List<WeekEvent> {
         val shownWeek = if (plan.alternating) week else WEEK_A
         return plan.events
-            .filter { it.day == day && it.week == shownWeek }
+            .filter { it.onceDate.isBlank() && it.day == day && (it.everyWeek || it.week == shownWeek) }
             .sortedWith(compareBy({ minutesOf(it.time) }, { it.id }))
     }
 
@@ -202,7 +213,13 @@ internal object WeekSchedule {
         changes: Map<String, List<EventChange>> = emptyMap()
     ): LocalDateTime? {
         val minute = now.withSecond(0).withNano(0)
-        return reminders(plans, minute.toLocalDate(), 16, changes).map { it.at }.filter { it.isAfter(minute) }.minOrNull()
+        val today = minute.toLocalDate()
+        val nearby = reminders(plans, today, 16, changes)
+        // A dated task beyond the regular two-week search must not lose its alarm.
+        val distant = plans.values.flatMap { it.scheduledDates() }.distinct()
+            .filter { !it.isBefore(today.plusDays(16)) }
+            .flatMap { date -> reminders(plans, date, 1, changes) }
+        return (nearby + distant).map { it.at }.filter { it.isAfter(minute) }.minOrNull()
     }
 
     /** Ilmoitukset, jotka kuuluvat hetkelle [at]. Ennakkoilmoitus voi osua edelliselle päivälle. */
@@ -250,6 +267,8 @@ internal class WeekStore(context: Context, profileId: String = ProfileStore.curr
                         .put("notifyBefore", e.notifyBefore)
                         .put("ongoing", e.ongoing)
                         .put("until", e.until)
+                        .put("onceDate", e.onceDate)
+                        .put("everyWeek", e.everyWeek)
                 )
             }
             return JSONObject()
@@ -282,7 +301,9 @@ internal class WeekStore(context: Context, profileId: String = ProfileStore.curr
                     notifyBefore = o.optInt("notifyBefore", 0).coerceIn(0, 60),
                     ongoing = o.optBoolean("ongoing", false),
                     until = o.optString("until").takeIf { it.isNotBlank() }
-                        ?.let { u -> WeekSchedule.minutesOf(u).let { WeekSchedule.formatTime(it / 60, it % 60) } }.orEmpty()
+                        ?.let { u -> WeekSchedule.minutesOf(u).let { WeekSchedule.formatTime(it / 60, it % 60) } }.orEmpty(),
+                    onceDate = o.optString("onceDate"),
+                    everyWeek = o.optBoolean("everyWeek", false)
                 )
             }
             return WeekPlan(

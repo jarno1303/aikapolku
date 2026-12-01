@@ -1422,7 +1422,7 @@
     <string name="quick_setup_open">Luo yksikkö nopeasti</string>
     <string name="quick_setup_info">Nopea käyttöönotto: määritä rakenne, asukkaat, yhteiset kohdat ja toiminnat. Muut asetukset jäävät oletuksiksi.</string>
     <string name="quick_setup_save">Tallenna ja avaa viikko</string>
-    <string name="planner_add_own">Lisää oma tapahtuma</string>
+    <string name="planner_add_own">Lisää oma tehtävä</string>
     <string name="planner_own_edit_title">Muokataan asukkaan %1$s omaa viikkoa</string>
     <string name="planner_own_delete_title">Poistetaan asukkaan %1$s oma tapahtuma</string>
     <string name="archive_title">Arkistointi ja tietojen hallinta</string>
@@ -1434,9 +1434,9 @@
     <string name="archive_reset_confirm">Arkistotiedosto on luettu takaisin ja sen salaus tarkistettu. Varmista, että säilytät tiedoston ja salasanan. Tyhjennetäänkö nyt kaikki AikaPolun paikalliset tiedot? Myös asetukset ja lukitus nollautuvat.</string>
     <string name="archive_reset_failed">Tyhjennys ei onnistunut. Arkistotiedosto on edelleen tallessa.</string>
     <string name="example_create">Luo esimerkkiasumisyksikkö</string>
-    <string name="example_info">Lisää kuvitteellisen yksikön, kaksi alayksikköä, kymmenen demoasukasta, yhteiset ja yksilölliset viikko-ohjelmat ja kaksi päivätoimintaa. Nykyiset tiedot säilyvät.</string>
+    <string name="example_info">Luo kaksi alayksikköä ja kymmenen kuvitteellista asukasta ohjelmineen. Syötä nimet itse tai valitse erikseen esimerkkinimet. Nykyiset tiedot säilyvät.</string>
     <string name="template_copy">Kopioi yksikkö uuden pohjaksi</string>
-    <string name="template_copy_info">Kopioi yksikkörakenteen, valmiiden kuvakorttien yhteiset tapahtumat ja yksikön yhteiset toimintaryhmät. Uusilla asukkailla on paikkamerkkinimet. Henkilökohtaisia ohjelmia, kuvia, äänitteitä, poikkeuksia, muistutuksia ja laiteliitoksia ei kopioida.</string>
+    <string name="template_copy_info">Kopioi yksikön rakenteen, yhteiset valmiit kuvakortit ja toimintaryhmät. Ei luo asukkaita automaattisesti. Lisää asukkaat itse ja valitse heidän toimintansa. Henkilökohtaisia ohjelmia, kuvia, äänitteitä, poikkeuksia, kertaluonteisia tapahtumia, muistutuksia ja laiteliitoksia ei kopioida.</string>
     <string name="unit_duplicate_name">Yksikkö on jo olemassa tällä nimellä. Valitse toinen nimi.</string>
     <string name="unit_create_failed">Yksikön luominen epäonnistui</string>
     <string name="unit_create_failed_info">Tarkista yksiköt ja asiakasprofiilit ennen uutta yritystä. Luonti voi olla osittain valmis.</string>
@@ -1450,4 +1450,16 @@
     <string name="planner_event_invalid_end">Päättymisajan on oltava alkamisajan jälkeen.</string>
     <string name="quick_bulk_residents">Lisää useita asukkaita</string>
     <string name="quick_bulk_info">Kirjoita nimet allekkain tai pilkulla erotettuina. Enintään 50 nimeä kerrallaan, 30 merkkiä nimeä kohti.</string>
+    <string name="task_name">Tehtävän nimi</string>
+    <string name="task_repeat">Toistuminen</string>
+    <string name="task_once">Kertaluonteinen</string>
+    <string name="task_weekly">Joka viikko</string>
+    <string name="task_original_repeat">Nykyinen viikkorungon toisto (A/B)</string>
+    <string name="task_add">Lisää nimetty tehtävä</string>
+    <string name="task_upcoming">Tulevat kertaluonteiset tehtävät</string>
+    <string name="resident_tasks_open">Tehtävät</string>
+    <string name="resident_add_to_unit">Uusi asukas yksikköön %1$s</string>
+    <string name="quick_residents_optional">Voit lisätä asukkaat nyt yksitellen tai nimilistana, tai jättää yksikön tyhjäksi ja lisätä heidät myöhemmin.</string>
+    <string name="example_use_names">Käytä kuvitteellisia esimerkkinimiä</string>
+    <string name="example_resident_name">Asukkaan %1$d nimi</string>
 </resources>

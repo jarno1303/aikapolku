@@ -105,8 +105,10 @@ internal fun GroupsScreen(canEdit: Boolean, onPlanner: () -> Unit = {}) {
         GroupSession.changed()
         fi.aikapolku.app.profiles.ProfileSession.changed()
         EventReminders.reschedule(app)
-        fi.aikapolku.app.planner.PlannerLaunch.select(ids)
-        onPlanner()
+        if (ids.isNotEmpty()) {
+            fi.aikapolku.app.planner.PlannerLaunch.select(ids)
+            onPlanner()
+        }
     }
 
     // Ohjattu aloitus (V4): koko yksikkö kerralla.
@@ -173,6 +175,19 @@ internal fun GroupsScreen(canEdit: Boolean, onPlanner: () -> Unit = {}) {
             otherGroups = groups.filter { it.id != open.id },
             canEdit = canEdit,
             onChange = ::save,
+            onAddResident = if (open.kind == GroupKind.UNIT && canEdit) ({ name ->
+                // Read the latest group before adding the new membership.
+                val target = store.load().firstOrNull { it.id == open.id && it.kind == GroupKind.UNIT }
+                if (target != null) {
+                    val created = ProfileStore.add(app, name.trim())
+                    save(target.copy(members = (target.members + created.id).distinct()))
+                    fi.aikapolku.app.profiles.ProfileSession.changed()
+                }
+            }) else null,
+            onOpenResidentPlan = if (canEdit) ({ id ->
+                fi.aikapolku.app.planner.PlannerLaunch.select(listOf(id))
+                onPlanner()
+            }) else null,
             onDeleteUnit = if (open.kind == GroupKind.UNIT) ({ deletingUnit = open }) else null,
             onDelete = {
                 store.delete(open.id)
@@ -195,15 +210,12 @@ internal fun GroupsScreen(canEdit: Boolean, onPlanner: () -> Unit = {}) {
         }
         if (archiveTools) fi.aikapolku.app.backup.DeviceDataSettings()
     }
-    if (creatingExample) UnitTemplateNameDialog(
-        title = stringResource(R.string.example_create),
-        initial = "Villa Koivuranta (demo)",
-        explanation = stringResource(R.string.example_info),
+    if (creatingExample) ExampleNameDialog(
         existing = groups.filter { it.kind == GroupKind.UNIT }.map { it.name },
         onDismiss = { creatingExample = false }
-    ) { name ->
+    ) { name, names ->
         creatingExample = false
-        runCatching { fi.aikapolku.app.data.UnitExamples.create(app, name) }
+        runCatching { fi.aikapolku.app.data.UnitExamples.create(app, name, names) }
             .onSuccess(::openNewPlan).onFailure { createError = true }
     }
     copying?.let { source ->
@@ -312,6 +324,8 @@ private fun GroupDetail(
     otherGroups: List<Group>,
     canEdit: Boolean,
     onChange: (Group) -> Unit,
+    onAddResident: ((String) -> Unit)? = null,
+    onOpenResidentPlan: ((String) -> Unit)? = null,
     onDeleteUnit: (() -> Unit)? = null,
     onDelete: () -> Unit
 ) {
@@ -320,6 +334,7 @@ private fun GroupDetail(
     var editing by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     var timeFor by remember { mutableStateOf<Profile?>(null) }
+    var addingResident by remember { mutableStateOf(false) }
     val members = profiles.filter { it.id in group.members }
 
     Card(
@@ -372,6 +387,11 @@ private fun GroupDetail(
                             )
                         }
                     }
+                    if (group.kind == GroupKind.UNIT && onOpenResidentPlan != null) {
+                        TextButton(onClick = { onOpenResidentPlan(p.id) }) {
+                            Text(stringResource(R.string.resident_tasks_open))
+                        }
+                    }
                 }
             }
             if (group.kind == GroupKind.ACTIVITY) {
@@ -380,6 +400,8 @@ private fun GroupDetail(
                     profiles.firstOrNull { it.id == id }?.let { profileNameText(it, context) } ?: id
                 }
             }
+            if (onAddResident != null) PrimaryButton(stringResource(R.string.wizard_add_resident),
+                { addingResident = true }, modifier = Modifier.fillMaxWidth())
             if (canEdit) SecondaryButton(stringResource(R.string.groups_edit), { editing = true }, modifier = Modifier.fillMaxWidth())
         }
     }
@@ -411,6 +433,27 @@ private fun GroupDetail(
         allowPrograms = false,
         copySources = copySources
     )
+
+    if (addingResident && onAddResident != null) {
+        var name by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { addingResident = false },
+            title = { Text(stringResource(R.string.wizard_add_resident)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(stringResource(R.string.resident_add_to_unit, group.name))
+                    OutlinedTextField(value = name, onValueChange = { name = it.take(30) },
+                        singleLine = true, label = { Text(stringResource(R.string.profile_name_label)) },
+                        modifier = Modifier.fillMaxWidth())
+                }
+            },
+            confirmButton = { TextButton(enabled = name.isNotBlank(), onClick = {
+                addingResident = false
+                onAddResident(name.trim())
+            }) { Text(stringResource(R.string.save)) } },
+            dismissButton = { TextButton(onClick = { addingResident = false }) { Text(stringResource(R.string.cancel)) } }
+        )
+    }
 
     if (editing) {
         GroupDialog(
@@ -592,6 +635,46 @@ private fun UnitTemplateNameDialog(title: String, initial: String, explanation: 
         confirmButton = { TextButton(enabled = name.isNotBlank() && !duplicate, onClick = { onSave(name.trim()) }) {
             Text(stringResource(R.string.quick_setup_save))
         } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } }
+    )
+}
+
+
+@Composable
+private fun ExampleNameDialog(existing: List<String>, onDismiss: () -> Unit,
+                              onSave: (String, List<String>) -> Unit) {
+    var name by remember { mutableStateOf("Villa Koivuranta (demo)") }
+    var residents by remember { mutableStateOf(List(10) { "" }) }
+    val duplicate = existing.any { it.equals(name.trim(), true) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.example_create)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(stringResource(R.string.example_info))
+                OutlinedTextField(value = name, onValueChange = { name = it.take(40) }, singleLine = true,
+                    label = { Text(stringResource(R.string.wizard_unit_name)) }, modifier = Modifier.fillMaxWidth())
+                if (duplicate) Text(stringResource(R.string.unit_duplicate_name), color = MaterialTheme.colorScheme.error)
+                TextButton(onClick = { residents = fi.aikapolku.app.data.UnitExamples.sampleNames }) {
+                    Text(stringResource(R.string.example_use_names))
+                }
+                residents.forEachIndexed { index, value ->
+                    if (index == 0 || index == 5) Text(if (index == 0) "Koivu" else "Mänty",
+                        fontWeight = FontWeight.Bold)
+                    OutlinedTextField(value = value, onValueChange = { input ->
+                        residents = residents.toMutableList().also { it[index] = input.take(30) }
+                    }, singleLine = true, label = {
+                        Text(stringResource(R.string.example_resident_name, index % 5 + 1))
+                    }, modifier = Modifier.fillMaxWidth())
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = name.isNotBlank() && !duplicate && residents.all { it.isNotBlank() },
+                onClick = { onSave(name.trim(), residents.map { it.trim() }) }) {
+                Text(stringResource(R.string.quick_setup_save))
+            }
+        },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } }
     )
 }

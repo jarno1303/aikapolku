@@ -117,9 +117,13 @@ internal fun RunkoEditor(
     var day by rememberSaveable { mutableStateOf(today.dayOfWeek.value) }
     var week by rememberSaveable { mutableStateOf(currentWeek) }
     val shownWeek = if (plan.alternating) week else WeekSchedule.WEEK_A
+    val dateForDay = WeekSchedule.monday(today)
+        .plusWeeks(if (plan.alternating && shownWeek != currentWeek) 1L else 0L)
+        .plusDays((day - 1).toLong())
     var addAt by remember { mutableStateOf<String?>(null) }
     var editing by remember { mutableStateOf<WeekEvent?>(null) }
     var programAt by remember { mutableStateOf<String?>(null) }
+    var addingNamedTask by remember { mutableStateOf(false) }
     var copyDayOpen by remember { mutableStateOf(false) }
     var replaceWith by remember { mutableStateOf<WeekPlan?>(null) }
     var chooseStart by remember { mutableStateOf(false) }
@@ -299,6 +303,36 @@ internal fun RunkoEditor(
         AddSlot(Runko.suggestTime(null, null)) { addAt = it }
     }
 
+    if (allowPrograms) {
+        if (canEdit) fi.aikapolku.app.ui.PrimaryButton(stringResource(R.string.task_add),
+            { addingNamedTask = true }, modifier = Modifier.fillMaxWidth())
+        val dated = plan.events.filter { it.scheduledDate()?.let { date -> !date.isBefore(today) } == true }
+            .sortedWith(compareBy({ it.onceDate }, { WeekSchedule.minutesOf(it.time) }))
+        if (dated.isNotEmpty()) {
+            Text(stringResource(R.string.task_upcoming), fontWeight = FontWeight.Bold, fontSize = 18.sp)
+            dated.forEach { task ->
+                val title = if (task.kind == EventKind.PROGRAM)
+                    programs.firstOrNull { it.id == task.programId }?.name ?: task.cardName else task.cardName
+                ChoiceRow(title = title,
+                    subtitle = task.scheduledDate()?.format(java.time.format.DateTimeFormatter.ofPattern("d.M.yyyy")) +
+                        " · " + task.time + " · " + stringResource(R.string.task_once),
+                    onClick = { if (canEdit) editing = task },
+                    leading = { RowIcon(Icons.Rounded.Add) })
+            }
+        }
+        if (addingNamedTask && canEdit) {
+            WeekEventDialog(
+                initial = null, day = day, week = shownWeek, programs = programs,
+                initialKind = EventKind.CARD, calendarDate = dateForDay,
+                onSave = { created ->
+                    onChange(plan.copy(events = plan.events + created))
+                    addingNamedTask = false
+                },
+                onDelete = {}, onDismiss = { addingNamedTask = false }
+            )
+        }
+    }
+
     if (canEdit) AlternatingCard(plan, today, onChange = { next ->
         onChange(next)
         week = WeekSchedule.weekOf(next, today)
@@ -342,6 +376,8 @@ internal fun RunkoEditor(
             week = event.week,
             programs = if (allowPrograms) programs else emptyList(),
             allowPrograms = allowPrograms,
+            calendarDate = if (allowPrograms) event.scheduledDate() ?: dateForDay else null,
+            allowMoveDay = allowPrograms,
             onSave = { changed ->
                 onChange(plan.copy(events = plan.events.filterNot { it.id == event.id } + changed))
                 editing = null
@@ -351,7 +387,7 @@ internal fun RunkoEditor(
                 editing = null
             },
             onDismiss = { editing = null },
-            extraActions = run {
+            extraActions = if (event.onceDate.isNotBlank()) emptyList() else run {
                 val list = WeekSchedule.eventsOn(plan, event.day, event.week)
                 val i = list.indexOfFirst { it.id == event.id }
                 listOfNotNull(
@@ -414,7 +450,7 @@ internal fun RunkoEditor(
             text = { Text(stringResource(R.string.runko_replace_text)) },
             confirmButton = {
                 TextButton(onClick = {
-                    onChange(next)
+                    onChange(next.copy(events = next.events + plan.events.filter { it.onceDate.isNotBlank() }))
                     replaceWith = null
                 }) { Text(stringResource(R.string.runko_replace_confirm)) }
             },
@@ -425,7 +461,7 @@ internal fun RunkoEditor(
     LaunchedEffect(canEdit) {
         if (!canEdit) {
             addAt = null; editing = null; copyDayOpen = false; chooseStart = false; programAt = null; replaceWith = null
-            moveToDayOf = null; drag.dragId = null
+            moveToDayOf = null; drag.dragId = null; addingNamedTask = false
         }
     }
 }

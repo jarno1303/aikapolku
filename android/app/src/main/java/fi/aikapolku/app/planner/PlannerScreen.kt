@@ -168,10 +168,19 @@ internal fun PlannerScreen(store: PlannerStore? = null) {
         val everyone = residents.map { it.id }
         val before = planner.ownPlans(everyone)
         val next = before + (id to after)
-        fun view(plans: Map<String, fi.aikapolku.app.data.WeekPlan>) =
-            Planner.week(everyone, groups, plans, monday, nameOf = planner::nameOf,
+        fun view(plans: Map<String, fi.aikapolku.app.data.WeekPlan>, week: LocalDate) =
+            Planner.week(everyone, groups, plans, week, nameOf = planner::nameOf,
                 leaves = planner.leaves(), leaveTitle = planner::leaveTitle)
-        pending = PendingChange(title, groups, Planner.impact(view(before), view(next)), id to after)
+        val old = before.getValue(id)
+        val changed = old.events.filter { e -> after.event(e.id) != e } +
+            after.events.filter { e -> old.event(e.id) != e }
+        val weeks = (listOf(monday, monday.plusWeeks(1)) + changed.mapNotNull { it.scheduledDate()?.let(Planner::mondayOf) }).distinct()
+        val impacts = weeks.map { Planner.impact(view(before, it), view(next, it)) }
+        val affected = (impacts.flatMap { it.affected } + if (old != after) listOf(id) else emptyList()).distinct()
+        pending = PendingChange(title, groups,
+            PlanImpact(affected, everyone.filterNot { it in affected },
+                impacts.flatMap { it.conflictsAdded }.distinct(),
+                impacts.flatMap { it.conflictsRemoved }.distinct()), id to after)
     }
 
     ownEdit?.let { edit ->
@@ -182,6 +191,7 @@ internal fun PlannerScreen(store: PlannerStore? = null) {
             fi.aikapolku.app.week.WeekEventDialog(
                 initial = edit.event, day = edit.event?.day ?: focusDay, week = week,
                 programs = planner.programs(edit.id), profileId = edit.id, allowMoveDay = true, allowCategoryEdit = false,
+                calendarDate = date, initialKind = fi.aikapolku.app.data.EventKind.CARD,
                 onSave = { entries ->
                     ownEdit = null
                     proposeOwn(edit.id, current.copy(events = current.events.filterNot { it.id == edit.event?.id } + entries),
@@ -517,6 +527,8 @@ private fun ItemChip(item: PlanItem, plan: PlanWeek, names: Map<String, String>,
         Text(time, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = PlannerColors.ink(item.source.kind))
         Text(item.name, fontSize = if (compact) 12.sp else 15.sp, fontWeight = FontWeight.SemiBold, color = AppColors.Ink, lineHeight = if (compact) 15.sp else 19.sp)
         Text(sourceLabel(item.source.kind) + " · " + who, fontSize = 11.sp, color = PlannerColors.ink(item.source.kind), maxLines = if (compact) 5 else 3, overflow = TextOverflow.Ellipsis)
+        val date = item.residentItems.values.firstOrNull()?.event?.scheduledDate()
+        if (date != null) Text(stringResource(R.string.task_once), fontSize = 11.sp, color = PlannerColors.ink(item.source.kind))
         if (conflict) Text(conflictText, fontSize = if (compact) 11.sp else 12.sp, color = PlannerColors.Conflict, fontWeight = FontWeight.Bold)
     }
 }
@@ -552,6 +564,14 @@ private fun DetailPane(
         Text(item.name, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.semantics { heading() })
         val time = shown(item.start) + if (item.end.isNotBlank()) "–" + shown(item.end) else ""
         Text("${dayNames.getOrElse(day - 1) { "" }} $time", fontSize = 15.sp)
+        if (item.source.kind == SourceKind.OWN) {
+            val event = item.residentItems.values.firstOrNull()?.event
+            val date = event?.scheduledDate()
+            Text(if (date != null) stringResource(R.string.task_once) + " · " +
+                date.format(java.time.format.DateTimeFormatter.ofPattern("d.M.yyyy"))
+                else stringResource(if (event?.everyWeek == true) R.string.task_weekly else R.string.task_original_repeat),
+                fontSize = 13.sp, color = AppColors.Muted)
+        }
         val sourceName = item.source.name
         Text(stringResource(R.string.planner_from, sourceLabel(item.source.kind) + if (sourceName.isNotBlank()) " $sourceName" else ""), fontSize = 15.sp)
         Text(stringResource(R.string.planner_applies, item.residents.joinToString(", ") { names[it] ?: "?" }), fontSize = 15.sp)
