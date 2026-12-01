@@ -127,11 +127,12 @@ internal class ClientDay(
     /** Asukkaan lomat ja pidemmät poissaolot (Leaves.kt). */
     val leaves: List<Leave> = emptyList(),
     /** Lomakortin teksti ("Lomalla – takaisin su klo 18"). */
-    private val leaveTitle: (Leave) -> String = { "" }
+    private val leaveTitle: (Leave) -> String = { "" },
+    val ownChanges: List<EventChange> = emptyList()
 ) : DaySource {
 
     override fun scheduledDates(): Set<LocalDate> =
-        own.scheduledDates() + groups.flatMap { it.plan.scheduledDates() }
+        own.scheduledDates() + groups.flatMap { it.plan.scheduledDates() } + ownChanges.map { it.date }
 
     /**
      * Asiakkaan muutokset ja ryhmien muutokset yhdessä. Asiakkaan oma muutos samaan kohtaan
@@ -147,7 +148,13 @@ internal class ClientDay(
         groups, memberId, date,
         absent = { absent(it, date) },
         cancelled = { id -> groupChanges.any { it.date == date && it.eventId == id && !it.isStep && it.type == ChangeType.CANCEL } }
-    )
+    ).map { span ->
+        val end = withGroupChanges(ownChanges).firstOrNull { it.date == date && it.eventId == span.eventId && !it.isStep && it.until.isNotBlank() }
+            ?.until?.takeIf { WeekSchedule.minutesOf(it) > WeekSchedule.minutesOf(span.start) && WeekSchedule.minutesOf(it) < WeekSchedule.minutesOf(span.end) }
+        if (end != null) span.copy(end = end) else span
+    }
+
+    private fun added(date: LocalDate): List<WeekEvent> = DayChanges.addedFor(ownChanges, date)
 
     /**
      * Asukkaan päivä (P10): omat kohdat, ryhmät, yksiköt (paitsi toiminnan aikana) ja toiminnat
@@ -168,8 +175,9 @@ internal class ClientDay(
         val shown = if (dayLeaves.isEmpty()) fromGroups
             else fromGroups.filterNot { Leaves.onLeave(dayLeaves, date, effectiveTime(it, date)) }
         val leaveCards = dayLeaves.mapNotNull { Leaves.cardFor(it, date, leaveTitle(it)) }
-        if (shown.isEmpty() && leaveCards.isEmpty()) return own.eventsFor(date)
-        return (own.eventsFor(date) + shown + leaveCards).sortedWith(compareBy({ WeekSchedule.minutesOf(it.time) }, { it.id }))
+        val extra = added(date)
+        if (shown.isEmpty() && leaveCards.isEmpty() && extra.isEmpty()) return own.eventsFor(date)
+        return (own.eventsFor(date) + shown + leaveCards + extra).sortedWith(compareBy({ WeekSchedule.minutesOf(it.time) }, { it.id }))
     }
 
     /**
@@ -187,11 +195,11 @@ internal class ClientDay(
 
     /** Yksikön kohdan päivän muutos (koko kohta, ei vaihe). */
     private fun groupChange(e: WeekEvent, date: LocalDate): EventChange? =
-        groupChanges.firstOrNull { it.date == date && it.eventId == e.id && !it.isStep }
+        withGroupChanges(ownChanges).firstOrNull { it.date == date && it.eventId == e.id && !it.isStep }
 
     /** Kohdan aika päivän siirron jälkeen: siirretty lounas ratkaistaan uudella ajallaan. */
     private fun effectiveTime(e: WeekEvent, date: LocalDate): String =
-        groupChange(e, date)?.takeIf { it.type == ChangeType.MOVE && it.time.isNotBlank() }?.time ?: e.time
+        groupChange(e, date)?.takeIf { it.type != ChangeType.CANCEL }?.let { DayChanges.effective(e, it).time } ?: e.time
 
     private fun activityEvents(group: Group, spans: List<ActivitySpan>, date: LocalDate): List<WeekEvent> =
         spans.flatMap { span ->
@@ -212,11 +220,12 @@ internal class ClientDay(
                 WeekSchedule.eventsFor(group.plan, date).filter { span.covers(it.time) }
                     .mapNotNull { GroupSchedule.forMember(group, memberId, it) }
             } else emptyList()
-            (if (plan.isNotEmpty()) plan else listOf(Units.sessionEvent(span, date))) + transitions
+            (if (plan.isNotEmpty()) plan else listOf(Units.sessionEvent(span.copy(end = span.plannedEnd), date))) + transitions
         }
 
     override fun event(id: String): WeekEvent? {
         own.event(id)?.let { return it }
+        if (DayChanges.isAddedId(id)) return ownChanges.firstOrNull { it.eventId == id && it.isAdded }?.let(DayChanges::addedEvent)
         if (id.startsWith(Leave.PREFIX)) {
             val leave = leaves.firstOrNull { it.eventId == id } ?: return null
             return Leaves.cardFor(leave, leave.from.toLocalDate(), leaveTitle(leave))
@@ -245,7 +254,7 @@ internal class ClientDay(
         return GroupSchedule.forMember(group, memberId, event)
     }
 
-    override fun eventIds(): Set<String> = own.eventIds() + leaves.map { it.eventId } + groups.flatMap { g ->
+    override fun eventIds(): Set<String> = own.eventIds() + leaves.map { it.eventId } + ownChanges.filter { it.isAdded }.map { it.eventId } + groups.flatMap { g ->
         GroupSchedule.eventIds(g, memberId) +
             (if (g.kind == GroupKind.ACTIVITY && memberId in g.members)
                 g.sessions.flatMap { s ->
@@ -265,7 +274,8 @@ internal object ClientWeek {
         context: Context,
         profileId: String = ProfileStore.currentId(context),
         own: WeekPlan = WeekStore(context, profileId).load(),
-        allOverride: List<Group>? = null
+        allOverride: List<Group>? = null,
+        ownChangesOverride: List<EventChange>? = null
     ): ClientDay {
         val store = GroupStore(context)
         val all = allOverride ?: store.load()
@@ -273,7 +283,8 @@ internal object ClientWeek {
         val groups = Units.groupsFor(all, profileId)
         val leaves = store.leaves().filter { it.memberId == profileId }
         val title: (Leave) -> String = { leaveTitle(context, it) }
-        if (groups.isEmpty()) return ClientDay(own, emptyList(), profileId, leaves = leaves, leaveTitle = title)
+        val ownChanges = ownChangesOverride ?: ChangeStore(context, profileId).load()
+        if (groups.isEmpty()) return ClientDay(own, emptyList(), profileId, leaves = leaves, leaveTitle = title, ownChanges = ownChanges)
         val absences = store.absences()
         val changes = store.allChanges()
         fun absentFrom(groupId: String, date: LocalDate): Boolean {
@@ -288,7 +299,8 @@ internal object ClientWeek {
             groupChanges = groups.flatMap { g -> changes[g.id].orEmpty().map { GroupSchedule.toMember(g.id, it) } },
             activityView = ClientViewPrefs.activityView(context, profileId),
             leaves = leaves,
-            leaveTitle = title
+            leaveTitle = title,
+            ownChanges = ownChanges
         )
     }
 
