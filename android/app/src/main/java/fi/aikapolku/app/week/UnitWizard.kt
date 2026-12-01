@@ -102,7 +102,7 @@ private data class WizardActivity(
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun UnitWizard(onDone: (List<String>) -> Unit, onCancel: () -> Unit) {
+internal fun UnitWizard(onDone: (List<String>) -> Unit, onCancel: () -> Unit, quick: Boolean = false) {
     val context = LocalContext.current
     val app = context.applicationContext
     val existing = remember { ProfileStore.list(app) }
@@ -113,14 +113,18 @@ internal fun UnitWizard(onDone: (List<String>) -> Unit, onCancel: () -> Unit) {
     var subUnits by remember { mutableStateOf(listOf<String>()) }
     var residents by remember { mutableStateOf(listOf<WizardResident>()) }
     var newCount by remember { mutableIntStateOf(0) }
-    var meals by remember { mutableStateOf(UnitSetup.defaultMeals(::cardName)) }
+    var meals by remember {
+        mutableStateOf(UnitSetup.defaultMeals(::cardName) + if (quick)
+            listOf(MealSpec("morning_meeting", cardName("morning_meeting"), "08:30", null, days = (1..5).toSet()))
+            else emptyList())
+    }
     var activities by remember { mutableStateOf(listOf<WizardActivity>()) }
     var rounds by remember { mutableStateOf(listOf<WizardRound>()) }
     var support by remember { mutableStateOf(mapOf<String, WizardSupport>()) }
     // Yhteiset perusasetukset ja perusrutiinit kaikille kerralla (toisto pois käyttöönotosta).
     var common by remember { mutableStateOf(fi.aikapolku.app.data.CommonSettings()) }
     var routines by remember { mutableStateOf(listOf<fi.aikapolku.app.data.RoutineSpec>()) }
-    val steps = 8
+    val steps = if (quick) 4 else 8
 
     fun back() { if (step == 0) onCancel() else step-- }
     BackOverride(::back)
@@ -143,6 +147,7 @@ internal fun UnitWizard(onDone: (List<String>) -> Unit, onCancel: () -> Unit) {
         .map { i -> subUnits[i] to residents.filter { it.unitIndex == i }.map { it.key }.toSet() }
         .filter { it.second.isNotEmpty() }
 
+    if (quick) Text(stringResource(R.string.quick_setup_info), fontSize = 14.sp, color = AppColors.Muted)
     Text(stringResource(R.string.wizard_step, step + 1, steps), fontSize = 14.sp, color = AppColors.Muted)
     val titles = listOf(
         R.string.wizard_unit_title, R.string.wizard_residents_title, R.string.wizard_meals_title,
@@ -516,7 +521,7 @@ internal fun UnitWizard(onDone: (List<String>) -> Unit, onCancel: () -> Unit) {
         if (step < steps - 1) {
             PrimaryButton(stringResource(R.string.wizard_next), { step++ }, modifier = Modifier.weight(1f), enabled = !nameMissing && !residentsMissing && !roundMissing)
         } else {
-            PrimaryButton(stringResource(R.string.wizard_save), {
+            PrimaryButton(stringResource(if (quick) R.string.quick_setup_save else R.string.wizard_save), {
                 // Uudet asukkaat profiileiksi, sitten ryhmät oikeilla tunnuksilla ja asukkaiden asetukset.
                 val ids = residents.associate { r -> r.key to (if (r.key.startsWith("new:")) ProfileStore.add(app, r.name.trim()).id else r.key) }
                 val real = spec().let { s ->
@@ -548,7 +553,7 @@ internal fun UnitWizard(onDone: (List<String>) -> Unit, onCancel: () -> Unit) {
                 fi.aikapolku.app.profiles.ProfileSession.changed()
                 // Uudet ja valitut asukkaat asukaskierrosta varten.
                 onDone(residents.map { ids.getValue(it.key) })
-            }, modifier = Modifier.weight(1f))
+            }, modifier = Modifier.weight(1f), enabled = !nameMissing && !residentsMissing && !roundMissing)
         }
     }
 }
