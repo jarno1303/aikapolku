@@ -1448,4 +1448,6 @@
     <string name="planner_event_end">Päättyy %1$s</string>
     <string name="planner_event_no_end">Ei päättymisaikaa</string>
     <string name="planner_event_invalid_end">Päättymisajan on oltava alkamisajan jälkeen.</string>
+    <string name="quick_bulk_residents">Lisää useita asukkaita</string>
+    <string name="quick_bulk_info">Kirjoita nimet allekkain tai pilkulla erotettuina. Enintään 50 nimeä kerrallaan, 30 merkkiä nimeä kohti.</string>
 </resources>
