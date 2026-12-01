@@ -77,6 +77,11 @@ internal fun GroupsScreen(canEdit: Boolean, onPlanner: () -> Unit = {}) {
     var openId by rememberSaveable { mutableStateOf<String?>(null) }
     var creating by remember { mutableStateOf(false) }
     var wizard by rememberSaveable { mutableStateOf(false) }
+    var quick by rememberSaveable { mutableStateOf(false) }
+    var archiveTools by rememberSaveable { mutableStateOf(false) }
+    var creatingExample by remember { mutableStateOf(false) }
+    var copying by remember { mutableStateOf<Group?>(null) }
+    var createError by remember { mutableStateOf(false) }
     // Yksikön tallennuksen jälkeen: tarjotaan asukaskierrosta (asukas kerrallaan).
     var roundOffer by remember { mutableStateOf<List<String>>(emptyList()) }
     if (roundOffer.isNotEmpty()) {
@@ -95,15 +100,24 @@ internal fun GroupsScreen(canEdit: Boolean, onPlanner: () -> Unit = {}) {
         GroupSession.changed()
     }
 
+    fun openNewPlan(ids: List<String>) {
+        groups = store.load().sortedBy { it.name.lowercase() }
+        GroupSession.changed()
+        fi.aikapolku.app.profiles.ProfileSession.changed()
+        EventReminders.reschedule(app)
+        fi.aikapolku.app.planner.PlannerLaunch.select(ids)
+        onPlanner()
+    }
+
     // Ohjattu aloitus (V4): koko yksikkö kerralla.
     if (wizard) {
         UnitWizard(
             onDone = { ids ->
                 wizard = false
                 groups = store.load().sortedBy { it.name.lowercase() }
-                roundOffer = ids
+                if (quick) openNewPlan(ids) else roundOffer = ids
             },
-            onCancel = { wizard = false }
+            onCancel = { wizard = false }, quick = quick
         )
         return
     }
@@ -172,7 +186,61 @@ internal fun GroupsScreen(canEdit: Boolean, onPlanner: () -> Unit = {}) {
     }
 
     Text(stringResource(R.string.groups_info), fontSize = 15.sp, color = AppColors.Muted)
-    if (canEdit) PrimaryButton(stringResource(R.string.wizard_open), { wizard = true })
+    if (canEdit) {
+        PrimaryButton(stringResource(R.string.quick_setup_open), { quick = true; wizard = true })
+        SecondaryButton(stringResource(R.string.wizard_open), { quick = false; wizard = true }, modifier = Modifier.fillMaxWidth())
+        SecondaryButton(stringResource(R.string.example_create), { creatingExample = true }, modifier = Modifier.fillMaxWidth())
+        TextButton(onClick = { archiveTools = !archiveTools }) {
+            Text(stringResource(R.string.archive_title))
+        }
+        if (archiveTools) fi.aikapolku.app.backup.DeviceDataSettings()
+    }
+    if (creatingExample) UnitTemplateNameDialog(
+        title = stringResource(R.string.example_create),
+        initial = "Villa Koivuranta (demo)",
+        explanation = stringResource(R.string.example_info),
+        existing = groups.filter { it.kind == GroupKind.UNIT }.map { it.name },
+        onDismiss = { creatingExample = false }
+    ) { name ->
+        creatingExample = false
+        runCatching { fi.aikapolku.app.data.UnitExamples.create(app, name) }
+            .onSuccess(::openNewPlan).onFailure { createError = true }
+    }
+    copying?.let { source ->
+        UnitTemplateNameDialog(
+            title = stringResource(R.string.template_copy),
+            initial = source.name + " (uusi)",
+            explanation = stringResource(R.string.template_copy_info),
+            existing = groups.filter { it.kind == GroupKind.UNIT }.map { it.name },
+            onDismiss = { copying = null }
+        ) { name ->
+            copying = null
+            runCatching { fi.aikapolku.app.data.UnitExamples.copyTemplate(app, source.id, name) }
+                .onSuccess(::openNewPlan).onFailure { createError = true }
+        }
+    }
+    if (createError) AlertDialog(
+        onDismissRequest = { createError = false },
+        title = { Text(stringResource(R.string.unit_create_failed)) },
+        text = { Text(stringResource(R.string.unit_create_failed_info)) },
+        confirmButton = { TextButton(onClick = { createError = false }) { Text(stringResource(R.string.cancel)) } }
+    )
+    if (canEdit && groups.any { it.kind == GroupKind.UNIT && it.parentId.isBlank() }) {
+        var chooseTemplate by remember { mutableStateOf(false) }
+        SecondaryButton(stringResource(R.string.template_copy), { chooseTemplate = true }, modifier = Modifier.fillMaxWidth())
+        if (chooseTemplate) AlertDialog(
+            onDismissRequest = { chooseTemplate = false },
+            title = { Text(stringResource(R.string.template_copy)) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    groups.filter { it.kind == GroupKind.UNIT && it.parentId.isBlank() }.forEach { unit ->
+                        TextButton(onClick = { chooseTemplate = false; copying = unit }) { Text(unit.name) }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { chooseTemplate = false }) { Text(stringResource(R.string.cancel)) } }
+        )
+    }
     if (canEdit && groups.isNotEmpty()) fi.aikapolku.app.ui.SecondaryButton(stringResource(R.string.planner_open), onPlanner, modifier = Modifier.fillMaxWidth())
     // Laitteen rajaus alayksikköön: ohjaaja näkee vain valitun yksikön asukkaat (ei tietosuojaraja).
     val units = groups.filter { it.kind == GroupKind.UNIT }
@@ -502,4 +570,28 @@ private fun daysLabel(days: List<Int>): String = when {
     days == (1..7).toList() -> stringResource(R.string.groups_every_day)
     days == (1..5).toList() -> dayShort(1) + "–" + dayShort(5)
     else -> days.joinToString(", ") { dayShort(it) }
+}
+
+
+@Composable
+private fun UnitTemplateNameDialog(title: String, initial: String, explanation: String,
+                                   existing: List<String>, onDismiss: () -> Unit, onSave: (String) -> Unit) {
+    var name by remember(initial) { mutableStateOf(initial.take(40)) }
+    val duplicate = existing.any { it.equals(name.trim(), true) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(explanation)
+                OutlinedTextField(value = name, onValueChange = { name = it.take(40) }, singleLine = true,
+                    label = { Text(stringResource(R.string.wizard_unit_name)) }, modifier = Modifier.fillMaxWidth())
+                if (duplicate) Text(stringResource(R.string.unit_duplicate_name), color = MaterialTheme.colorScheme.error)
+            }
+        },
+        confirmButton = { TextButton(enabled = name.isNotBlank() && !duplicate, onClick = { onSave(name.trim()) }) {
+            Text(stringResource(R.string.quick_setup_save))
+        } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } }
+    )
 }
