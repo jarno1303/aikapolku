@@ -215,6 +215,7 @@ internal fun UnitWizard(onDone: (List<String>) -> Unit, onCancel: () -> Unit, qu
         // 2. Asukkaat alayksiköittäin.
         1 -> {
             Text(stringResource(R.string.wizard_residents_info), fontSize = 15.sp, color = AppColors.Muted)
+            if (quick) Text(stringResource(R.string.quick_residents_optional), fontSize = 14.sp, color = AppColors.Muted)
             val unitsShown = subUnits.indices.filter { subUnits[it].isNotBlank() } +
                 (if (subUnits.none { it.isNotBlank() } || residents.any { !inSubUnit(it) }) listOf(-1) else emptyList())
             unitsShown.forEach { ui ->
@@ -539,7 +540,7 @@ internal fun UnitWizard(onDone: (List<String>) -> Unit, onCancel: () -> Unit, qu
         a.name.isBlank() || a.sessions.isEmpty() || a.sessions.any { WeekSchedule.minutesOf(it.end) <= WeekSchedule.minutesOf(it.start) }
     })
     // Uusille asukkaille tarvitaan nimi; jo lisätty asiakas kelpaa sellaisenaan.
-    val residentsMissing = step == 1 && (residents.isEmpty() || residents.any { it.key.startsWith("new:") && it.name.isBlank() })
+    val residentsMissing = step == 1 && ((!quick && residents.isEmpty()) || residents.any { it.key.startsWith("new:") && it.name.isBlank() })
     // Valittujen asukkaiden joukko tarvitsee nimen ja asukkaat, jos sillä on kohtia.
     val roundMissing = step == 2 && (
         rounds.any { it.selected && it.items.isNotEmpty() && (it.name.isBlank() || it.members.isEmpty()) } ||
