@@ -1,0 +1,142 @@
+package fi.aikapolku.app
+
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import fi.aikapolku.app.data.*
+import fi.aikapolku.app.planner.Planner
+import fi.aikapolku.app.week.EventReminders
+import java.time.LocalDate
+import org.junit.Assert.*
+import org.junit.Assume.assumeTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/** Real app screenshots using fictional residents. UiDeviceTest restores preferences.
+ * Explicitly selected with -e pilotti true. No device clock changes, no real resident data in images.
+ */
+@RunWith(AndroidJUnit4::class)
+class PilottiKuvatDeviceTest : UiDeviceTest() {
+    private val dir = "/sdcard/Pictures/AikaPolku-pilotti"
+    private val names = listOf("Aino", "Eero", "Liisa", "Mikko", "Sari", "Oskari", "Emma", "Juhani", "Veera", "Kalle")
+
+    private fun shot(name: String) {
+        compose.waitForIdle()
+        Thread.sleep(800)
+        shell("mkdir -p $dir")
+        shell("screencap -p $dir/$name.png")
+        check(shell("test -s $dir/$name.png && echo OK").contains("OK")) { "Kuva puuttuu: $name" }
+        android.util.Log.i("AikaPolkuPilotti", name)
+    }
+
+    private fun card(id: String, d: Int, at: String, title: String, art: String) =
+        WeekEvent(id, d, 0, at, EventKind.CARD, cardName = title, cardPhoto = "builtin:$art")
+
+    private fun planner(ids: List<String>, all: List<Group>, monday: LocalDate): fi.aikapolku.app.planner.PlanWeek =
+        Planner.week(ids, all, ids.associateWith { WeekStore(ctx, it).load() }, monday,
+            personalChanges = { ChangeStore(ctx, it).load() },
+            days = { ClientWeek.load(ctx, it) })
+
+    @Test fun pilotti_kuvat() {
+        assumeTrue("Vain erillisessä kuva-ajossa", InstrumentationRegistry.getArguments().getString("pilotti") == "true")
+        shell("rm -f $dir/*.png")
+        val ids = profiles(*names.toTypedArray())
+        val people = names.map { ids.getValue(it) }
+        val today = LocalDate.now()
+        val monday = Planner.mondayOf(today)
+        val day = today.dayOfWeek.value
+        val root = Group("pilot-root", "Villa Koivuranta (demo)", kind = GroupKind.UNIT,
+            plan = WeekPlan((1..7).flatMap { d -> listOf(
+                card("dress-$d", d, "07:00", "Pukeutuminen", "dress"),
+                card("breakfast-$d", d, "07:30", "Aamupala", "breakfast"),
+                card("teeth-$d", d, "08:00", "Hampaiden pesu", "brush_teeth"),
+                card("meeting-$d", d, "08:30", "Aamukokous", "morning_meeting"),
+                card("lunch-$d", d, "12:15", "Lounas", "lunch_meal"),
+                card("snack-$d", d, "16:15", "Välipala", "snack"),
+                card("dinner-$d", d, "17:00", "Päivällinen", "dinner"),
+                card("evening-$d", d, "19:30", "Iltapala", "evening_snack"),
+                card("sleep-$d", d, "21:00", "Nukkumaan", "sleep")
+            ) }))
+        val koivu = Group("pilot-koivu", "Koivu", people.take(5), kind = GroupKind.UNIT, parentId = root.id)
+        val manty = Group("pilot-manty", "Mänty", people.drop(5), kind = GroupKind.UNIT, parentId = root.id)
+        val morning = listOf(people[0], people[1], people[5], people[6])
+        val afternoon = people - morning.toSet()
+        val days = ((1..5).toList() + day).distinct()
+        val activity = Group("pilot-activity", "Päivätoiminta", morning, kind = GroupKind.ACTIVITY,
+            sessions = days.map { ActivitySession(it, "09:00", "12:00") }, cardPhoto = "builtin:crafts",
+            leaveCard = "Lähtö päivätoimintaan", returnCard = "Paluu kotiin")
+        val workshop = Group("pilot-workshop", "Paja", afternoon, kind = GroupKind.ACTIVITY,
+            sessions = days.map { ActivitySession(it, "13:00", "16:00") }, cardPhoto = "builtin:crafts",
+            leaveCard = "Lähtö pajalle")
+        val hobby = Group("pilot-hobby", "Musiikkiryhmä", listOf(people[0], people[6]),
+            plan = WeekPlan(listOf(card("music", day, "18:00", "Musiikki", "music"))))
+        val groups = listOf(root, koivu, manty, activity, workshop, hobby)
+        GroupStore(ctx).save(groups)
+        people.forEachIndexed { index, id ->
+            WeekStore(ctx, id).save(WeekPlan((1..7).map { d ->
+                card("own-$index-$d", d, "18:45", if (index == 2) "Pyykinpesu" else "Oma ulkoilu", "outdoors")
+            }))
+        }
+        // Each week includes a cancellation, replacement, early end, doctor/taxis and cross-unit move.
+        val updates = people.associateWith { mutableListOf<EventChange>() }
+        for (week in 0..3) {
+            val date = today.plusWeeks(week.toLong())
+            fun add(person: Int, change: EventChange) { updates.getValue(people[person]).add(change) }
+            fun change(id: String, target: String, kind: ChangeType, at: String = "",
+                       title: String = "", art: String = "", until: String = "") =
+                EventChange("pilot-$week-$id", date, target, kind, cardName = title,
+                    cardPhoto = if (art.isBlank()) "" else "builtin:$art", time = at, until = until)
+            add(0, change("cancel", "own-0-$day", ChangeType.CANCEL))
+            add(2, change("replace", "own-2-$day", ChangeType.REPLACE, title = "Lukeminen", art = "reading"))
+            add(1, change("end", GroupSchedule.eventId(activity.id, Units.sessionEventId(day)), ChangeType.END, until = "10:30"))
+            for ((key, time, title) in listOf(Triple("taxi1", "10:40", "Taksi lääkäriin"),
+                Triple("doctor", "11:00", "Lääkärikäynti"), Triple("taxi2", "11:45", "Taksi kotiin"))) {
+                val id = "pilot-$week-$key"
+                add(1, EventChange(id, date, DayChanges.addedEventId(id), ChangeType.ADD, cardName = title,
+                    cardPhoto = if (key == "doctor") "builtin:doctor" else "builtin:taxi", time = time))
+            }
+            for (index in listOf(0, 6)) add(index, change("move-$index", GroupSchedule.eventId(root.id, "breakfast-$day"), ChangeType.MOVE, "06:30"))
+            GroupStore(ctx).upsertLeave(Leave("pilot-leave-$week", people[8], date.atStartOfDay(),
+                date.plusDays(2).atTime(18, 0)))
+        }
+        updates.forEach { (id, changes) -> ChangeStore(ctx, id).save(changes) }
+        EventReminders.reschedule(ctx)
+        // Validate the actual data, including future weeks, before screenshots.
+        for (week in 0..3) {
+            val date = today.plusWeeks(week.toLong())
+            val m = monday.plusWeeks(week.toLong())
+            val p = planner(people, GroupStore(ctx).load(), m)
+            val item = p.item(day, GroupSchedule.eventId(root.id, "breakfast-$day"))!!
+            assertEquals("06:30", item.forResident(people[0]).start)
+            assertEquals("06:30", item.forResident(people[6]).start)
+            assertEquals("07:30", item.forResident(people[1]).start)
+            val eero = ClientWeek.load(ctx, people[1])
+            assertEquals("10:30", eero.spans(date).single().end)
+            assertTrue(eero.eventsFor(date).any { it.cardName == "Lääkärikäynti" })
+            assertTrue(ClientWeek.load(ctx, people[8]).eventsFor(date).any { it.id.startsWith(Leave.PREFIX) })
+        }
+        val tablet = ctx.resources.configuration.smallestScreenWidthDp >= 600
+        for ((key, name) in listOf("cancel" to "Aino", "doctor" to "Eero", "replace" to "Liisa",
+            "move" to "Emma", "leave" to "Veera")) {
+            ProfileStore.switchTo(ctx, ids.getValue(name))
+            launch(caregiver = false, landscape = false) { shot("$key-asukas") }
+            launch(caregiver = true, landscape = tablet) { shot("$key-ohjaaja") }
+        }
+        ProfileStore.switchTo(ctx, people.first())
+        launch(caregiver = true, landscape = tablet) {
+            click(t(R.string.groups_title))
+            click(t(R.string.planner_open))
+            waitText(t(R.string.planner_units))
+            click(root.name)
+            waitText(t(R.string.planner_selected_n, 10))
+            shot("yksikot-ja-asukkaat")
+            if (!tablet) click(t(R.string.planner_show_week))
+            shot("viikko-1")
+            repeat(3) { n ->
+                clickDescription(t(R.string.planner_next_week))
+                shot("viikko-${n+2}")
+            }
+            click(t(R.string.planner_compare_residents))
+            shot("asukasvertailu")
+        }
+    }
+}
