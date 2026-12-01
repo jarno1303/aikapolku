@@ -1462,4 +1462,20 @@
     <string name="quick_residents_optional">Voit lisätä asukkaat nyt yksitellen tai nimilistana, tai jättää yksikön tyhjäksi ja lisätä heidät myöhemmin.</string>
     <string name="example_use_names">Käytä kuvitteellisia esimerkkinimiä</string>
     <string name="example_resident_name">Asukkaan %1$d nimi</string>
+    <string name="planner_scope_title">Muuta tapahtuman aikaa</string>
+    <string name="planner_scope_new_time">Uusi kellonaika %1$s</string>
+    <string name="planner_scope_who">Keitä muutos koskee?</string>
+    <string name="planner_scope_one">Vain asukasta %1$s</string>
+    <string name="planner_scope_selected">Valittuja asukkaita</string>
+    <string name="planner_scope_all">Kaikkia tapahtumaan osallistuvia</string>
+    <string name="planner_scope_repeat">Muutoksen voimassaolo</string>
+    <string name="planner_scope_once">Vain tällä päivämäärällä</string>
+    <string name="planner_scope_weekly">Toistuvasti viikkorungossa</string>
+    <string name="planner_scope_whole_warning">Muuttaa koko ryhmän yhteistä aikaa ja poistaa tämän tapahtuman henkilökohtaiset aikapoikkeukset. Myös uudet asukkaat saavat uuden ajan.</string>
+    <string name="planner_scope_affected">Valittu %1$d asukasta</string>
+    <string name="planner_scope_invalid">Siirto ei onnistu valitulla ajalla. Tarkista toiminnan aika, tapahtuman kesto ja osallistujat.</string>
+    <string name="planner_scope_summary">%1$s: klo %2$s – %3$s</string>
+    <string name="planner_scope_whole_activity">Muuta koko päivätoiminnan aikaa</string>
+    <string name="planner_scope_error">Tallennus epäonnistui</string>
+    <string name="planner_scope_save_failed">Muutosta ei voitu tallentaa. Tarkista asukkaiden ajat ennen uutta yritystä.</string>
 </resources>
