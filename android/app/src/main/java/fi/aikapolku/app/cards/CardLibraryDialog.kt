@@ -40,10 +40,14 @@ import fi.aikapolku.app.voice.VoiceControls
 import java.util.UUID
 
 @Composable
+internal fun CardLibraryDialog(onDismiss: () -> Unit, onSelect: (CardItem) -> Unit) =
+    CardLibraryDialog(onDismiss, onSelect, null)
+
+@Composable
 internal fun CardLibraryDialog(
     onDismiss: () -> Unit,
     onSelect: (CardItem) -> Unit,
-    profileId: String? = null
+    profileId: String?
 ) {
     val context = LocalContext.current
     val store = remember(context, profileId) {
