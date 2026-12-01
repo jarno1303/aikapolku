@@ -29,9 +29,9 @@ internal interface PlannerStore {
     fun ownChanges(ids: Collection<String>): Map<String, List<fi.aikapolku.app.data.EventChange>> = ids.associateWith { emptyList() }
     fun reveal(id: String): fi.aikapolku.app.data.ChangeReveal = fi.aikapolku.app.data.ChangeReveal.NOW
     fun saveDayChanges(changes: Map<String, List<fi.aikapolku.app.data.EventChange>>) { error("Day changes unavailable") }
-    fun daySource(id: String, groups: List<Group>, own: WeekPlan): fi.aikapolku.app.data.ClientDay =
+    fun daySource(id: String, groups: List<Group>, own: WeekPlan, changes: List<fi.aikapolku.app.data.EventChange>): fi.aikapolku.app.data.ClientDay =
         fi.aikapolku.app.data.ClientDay(own, fi.aikapolku.app.data.Units.groupsFor(groups, id), id,
-            leaves = leaves().filter { it.memberId == id }, leaveTitle = ::leaveTitle)
+            leaves = leaves().filter { it.memberId == id }, leaveTitle = ::leaveTitle, ownChanges = changes)
     fun leaves(): List<Leave>
     /** Näytettävä nimi kohdalle (päiväohjelman nimi, kortin nimi). */
     fun nameOf(residentId: String, event: WeekEvent): String
@@ -68,7 +68,7 @@ internal class AndroidPlannerStore(context: Context) : PlannerStore {
     override fun reveal(id: String) = fi.aikapolku.app.data.ChangeStore(app, id).lastReveal
 
     override fun daySource(id: String, groups: List<Group>, own: WeekPlan) =
-        fi.aikapolku.app.data.ClientWeek.load(app, id, own, allOverride = groups)
+        fi.aikapolku.app.data.ClientWeek.load(app, id, own, allOverride = groups, ownChangesOverride = changes)
 
     override fun saveDayChanges(changes: Map<String, List<fi.aikapolku.app.data.EventChange>>) {
         require(changes.keys.all { id -> ProfileStore.list(app).any { it.id == id } })

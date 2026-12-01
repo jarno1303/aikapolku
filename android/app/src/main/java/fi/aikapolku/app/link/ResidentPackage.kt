@@ -62,7 +62,8 @@ internal data class ResidentShare(
         private fun only(g: Group, memberId: String): Group = g.copy(
             members = if (memberId in g.members) listOf(SELF) else emptyList(),
             exceptions = g.exceptions.filter { it.memberId == memberId }.map { it.copy(memberId = SELF) },
-            memberTimes = g.memberTimes.filter { it.memberId == memberId }.map { it.copy(memberId = SELF) }
+            memberTimes = g.memberTimes.filter { it.memberId == memberId }.map { it.copy(memberId = SELF) },
+            eventTimes = g.eventTimes.filter { it.memberId == memberId }.map { it.copy(memberId = SELF) }
         )
 
         /** Asukkaan puhelimessa: [SELF] → oma profiili [localId]. */
@@ -71,7 +72,8 @@ internal data class ResidentShare(
                 g.copy(
                     members = g.members.map { if (it == SELF) localId else it },
                     exceptions = g.exceptions.map { if (it.memberId == SELF) it.copy(memberId = localId) else it },
-                    memberTimes = g.memberTimes.map { if (it.memberId == SELF) it.copy(memberId = localId) else it }
+                    memberTimes = g.memberTimes.map { if (it.memberId == SELF) it.copy(memberId = localId) else it },
+                    eventTimes = g.eventTimes.filter { it.memberId == SELF }.map { it.copy(memberId = localId) }
                 )
             },
             groupChanges = share.groupChanges,

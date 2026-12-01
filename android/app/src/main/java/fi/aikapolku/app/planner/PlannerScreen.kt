@@ -182,7 +182,7 @@ internal fun PlannerScreen(store: PlannerStore? = null) {
                changes: Map<String, List<EventChange>> = planner.ownChanges(ids)): PlanWeek =
         Planner.week(ids, gs, own, at, nameOf = planner::nameOf,
             personalChanges = { changes[it].orEmpty() },
-            days = { id -> planner.daySource(id, gs, own[id] ?: WeekPlan()) })
+            days = { id -> planner.daySource(id, gs, own[id] ?: WeekPlan(), changes[id].orEmpty()) })
 
     val plan = remember(groups, selected, monday, rev, groupRev) { weekOf(selected, groups) }
     fun propose(title: String, after: List<Group>) {
@@ -231,7 +231,7 @@ internal fun PlannerScreen(store: PlannerStore? = null) {
                 val events = ids.mapNotNull { id -> visible.residentItems[id]?.event?.let { id to it } }.toMap()
                 if (events.size != ids.size) false else {
                     val effective = ids.associateWith { id ->
-                        planner.daySource(id, groups, own[id] ?: WeekPlan()).withGroupChanges(changes[id].orEmpty())
+                        planner.daySource(id, groups, own[id] ?: WeekPlan(), changes[id].orEmpty()).withGroupChanges(changes[id].orEmpty())
                     }
                     val result = ScopedMoves.dated(changes, effective, events, date, time, planner::reveal) { UUID.randomUUID().toString() }
                     if (result == null) false else {
@@ -757,7 +757,8 @@ private fun DetailPane(
             Units.isSessionEvent(ref.second)) group.sessions.filter { it.day == day }.singleOrNull() else null
         if (item.source.kind == SourceKind.OWN) {
             SecondaryButton(stringResource(R.string.planner_change_time), { onScopedMove(item) }, modifier = Modifier.fillMaxWidth())
-            SecondaryButton(stringResource(R.string.week_edit_title), { onEditOwn(item) }, modifier = Modifier.fillMaxWidth())
+            if (item.residentItems.values.none { fi.aikapolku.app.data.DayChanges.isAddedId(it.event.id) })
+                SecondaryButton(stringResource(R.string.week_edit_title), { onEditOwn(item) }, modifier = Modifier.fillMaxWidth())
         } else if (session != null && group != null) {
             SecondaryButton(stringResource(R.string.planner_scope_whole_activity), {
                 editingActivity = true

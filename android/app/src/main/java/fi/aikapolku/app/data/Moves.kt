@@ -59,32 +59,16 @@ internal object Moves {
         newId: () -> String
     ): Weekly? {
         if (own.event(eventId) != null) {
-            return Weekly(own.copy(events = own.events.map { if (it.id == eventId) it.copy(time = time) else it }), null)
+            val moved = WeekSchedule.retime(own.event(eventId) ?: return null, time) ?: return null
+            return Weekly(own.copy(events = own.events.map { if (it.id == eventId) moved else it }), null)
         }
         val (groupId, rawId) = GroupSchedule.parse(eventId) ?: return null
         val group = groups.firstOrNull { it.id == groupId && memberId in it.members } ?: return null
         val raw = group.plan.event(rawId) ?: return null
-        val shown = GroupSchedule.forMember(group, memberId, raw) ?: return null
-        val weeks = when {
-            !own.alternating -> listOf(WeekSchedule.WEEK_A)
-            group.plan.alternating -> listOf(WeekSchedule.weekOf(own, date))
-            else -> listOf(WeekSchedule.WEEK_A, WeekSchedule.WEEK_B)
-        }
-        val copies = weeks.map { w ->
-            WeekEvent(
-                id = newId(),
-                day = date.dayOfWeek.value,
-                week = w,
-                time = time,
-                kind = EventKind.CARD,
-                cardName = shown.cardName,
-                cardPhoto = shown.cardPhoto,
-                notify = raw.notify,
-                notifyBefore = raw.notifyBefore,
-                ongoing = raw.ongoing
-            )
-        }
-        val skipped = Runko.withException(group, rawId, memberId, MemberException(rawId, memberId, ExceptionKind.SKIP))
-        return Weekly(own.copy(events = own.events + copies), skipped)
+        GroupSchedule.forMember(group, memberId, raw) ?: return null
+        WeekSchedule.retime(raw, time) ?: return null
+        val keep = group.eventTimes.filterNot { it.eventId == rawId && it.memberId == memberId }
+        val override = if (raw.time == time) emptyList() else listOf(MemberEventTime(rawId, memberId, time))
+        return Weekly(own, group.copy(eventTimes = keep + override))
     }
 }

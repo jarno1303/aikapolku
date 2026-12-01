@@ -46,7 +46,8 @@ internal object ScopedMoves {
             val existing = DayChanges.wholeChange(effectiveChanges[id].orEmpty(), date, event.id)
             if (existing?.type == ChangeType.CANCEL) return null
             val ownExisting = DayChanges.wholeChange(own, date, event.id)
-            val change = if (existing != null) existing.copy(id = ownExisting?.id ?: newId(), time = time)
+            val change = if (existing != null) existing.copy(id = ownExisting?.id ?: newId(), time = time,
+                type = if (existing.type == ChangeType.END) ChangeType.MOVE else existing.type)
                 else Moves.dayChange(own, event.id, date, time, reveal(id), true, newId) ?: return null
             result[id] = DayChanges.upsert(own, change)
         }

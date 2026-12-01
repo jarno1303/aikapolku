@@ -161,7 +161,7 @@ internal object Planner {
         personalChanges: (String) -> List<EventChange> = { emptyList() },
         days: (String) -> ClientDay = { id ->
             ClientDay(ownPlans[id] ?: WeekPlan(), Units.groupsFor(all, id), id,
-                leaves = leaves.filter { it.memberId == id }, leaveTitle = leaveTitle)
+                leaves = leaves.filter { it.memberId == id }, leaveTitle = leaveTitle, ownChanges = personalChanges(id))
         }
     ): PlanWeek {
         val selected = residents.distinct()
