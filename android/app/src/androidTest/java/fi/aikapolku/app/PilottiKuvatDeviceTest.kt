@@ -22,10 +22,24 @@ class PilottiKuvatDeviceTest : UiDeviceTest() {
     private fun shot(name: String) {
         compose.waitForIdle()
         Thread.sleep(800)
+        val path = "$dir/$name.png"
         shell("mkdir -p $dir")
-        shell("screencap -p $dir/$name.png")
-        check(shell("test -s $dir/$name.png && echo OK").contains("OK")) { "Kuva puuttuu: $name" }
-        android.util.Log.i("AikaPolkuPilotti", name)
+        // UiAutomation executes a single command; shell operators such as && are not portable.
+        // Delete the previous image so a stale file cannot satisfy the check.
+        shell("rm -f $path")
+        var detail = ""
+        repeat(3) { attempt ->
+            val capture = shell("screencap -p $path")
+            val size = shell("stat -c %s $path").trim()
+            val bytes = size.toLongOrNull() ?: 0L
+            if (bytes > 8L) {
+                android.util.Log.i("AikaPolkuPilotti", "$name: $bytes bytes")
+                return
+            }
+            detail = "yritys ${attempt + 1}, screencap=$capture, stat=$size"
+            Thread.sleep(500)
+        }
+        error("Kuvan tallennus epäonnistui: $name; $detail; ${shell("ls -ld $dir")}")
     }
 
     private fun card(id: String, d: Int, at: String, title: String, art: String) =
@@ -38,7 +52,9 @@ class PilottiKuvatDeviceTest : UiDeviceTest() {
 
     @Test fun pilotti_kuvat() {
         assumeTrue("Vain erillisessä kuva-ajossa", InstrumentationRegistry.getArguments().getString("pilotti") == "true")
-        shell("rm -f $dir/*.png")
+        // Only this test-owned screenshot directory; avoid shell wildcard expansion.
+        shell("rm -rf $dir")
+        shell("mkdir -p $dir")
         val ids = profiles(*names.toTypedArray())
         val people = names.map { ids.getValue(it) }
         val today = LocalDate.now()
@@ -129,7 +145,10 @@ class PilottiKuvatDeviceTest : UiDeviceTest() {
             click(root.name)
             waitText(t(R.string.planner_selected_n, 10))
             shot("yksikot-ja-asukkaat")
-            if (!tablet) click(t(R.string.planner_show_week))
+            if (!shown(androidx.compose.ui.test.hasContentDescription(t(R.string.planner_next_week)))) {
+                click(t(R.string.planner_show_week))
+            }
+            waitFor(androidx.compose.ui.test.hasContentDescription(t(R.string.planner_next_week)))
             shot("viikko-1")
             repeat(3) { n ->
                 clickDescription(t(R.string.planner_next_week))
