@@ -23,11 +23,14 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
 
 /**
  * Kertakohdat ja oma loppuaika (1.12.2026): lääkäri vain tälle päivälle, päivätoiminta päättyy
- * aiemmin. Puhdas JVM-testi.
+ * aiemmin. Robolectric, koska tallennus käyttää Androidin JSON-luokkia.
  */
+@RunWith(RobolectricTestRunner::class)
 class KertakohdatTest {
     // 2.11.2026 on maanantai.
     private val monday = LocalDate.of(2026, 11, 2)
