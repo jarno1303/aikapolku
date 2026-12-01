@@ -264,6 +264,33 @@ internal object Planner {
             else g.copy(plan = g.plan.copy(events = g.plan.events.map { if (it.id == eventId) it.copy(time = time) else it }))
         })
 
+    /** Move/resize the shared activity session for a weekday. Explicit member
+     * overrides stay unchanged. Shift the activity's own plan with the start;
+     * reject a shorter span if an existing card would fall outside it. */
+    fun changeActivityTime(all: List<Group>, groupId: String, day: Int,
+                           start: String, end: String): List<Group>? {
+        val group = all.firstOrNull { it.id == groupId && it.kind == GroupKind.ACTIVITY } ?: return null
+        val old = group.sessions.filter { it.day == day }.singleOrNull() ?: return null
+        val first = WeekSchedule.minutesOf(start)
+        val last = WeekSchedule.minutesOf(end)
+        if (first >= last) return null
+        val delta = first - WeekSchedule.minutesOf(old.start)
+        val events = group.plan.events.map { event ->
+            if (event.day != day) event else {
+                val at = WeekSchedule.minutesOf(event.time) + delta
+                val until = event.until.takeIf { it.isNotBlank() }?.let { WeekSchedule.minutesOf(it) + delta }
+                if (at !in (first until last) || (until != null && (until <= at || until > last))) return null
+                event.copy(time = WeekSchedule.formatTime(at / 60, at % 60),
+                    until = until?.let { WeekSchedule.formatTime(it / 60, it % 60) }.orEmpty())
+            }
+        }
+        val updated = group.copy(
+            sessions = group.sessions.map { if (it.day == day) it.copy(start = start, end = end) else it },
+            plan = group.plan.copy(events = events)
+        )
+        return UnitOverrides.reconcile(all.map { if (it.id == groupId) updated else it })
+    }
+
     /** Toistuva poikkeus: asukkaalla ei tätä ryhmän kohtaa (ohjaajan oma poikkeus, ei lähdettä). */
     fun skipForResident(all: List<Group>, groupId: String, eventId: String, residentId: String): List<Group> =
         UnitOverrides.reconcile(all.map { g ->
