@@ -319,7 +319,12 @@ internal class GroupStore(context: Context) {
     fun load(): List<Group> = decode(prefs.getString(KEY_GROUPS, null))
 
     fun save(groups: List<Group>) {
-        prefs.edit().putString(KEY_GROUPS, encode(groups)).commit()
+        val clean = groups.map { group ->
+            val ids = group.plan.eventIds()
+            val members = if (group.kind == GroupKind.UNIT) Units.residents(group, groups).toSet() else group.members.toSet()
+            group.copy(eventTimes = group.eventTimes.filter { it.eventId in ids && it.memberId in members })
+        }
+        check(prefs.edit().putString(KEY_GROUPS, encode(clean)).commit()) { "Group save failed" }
     }
 
     /** Ohjaajan muokkaus: kohdejoukkojen korvaukset lasketaan uudelleen (jäsenet ja kohdat ajan tasalla). */
