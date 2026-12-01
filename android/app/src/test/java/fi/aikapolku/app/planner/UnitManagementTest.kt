@@ -43,7 +43,7 @@ class UnitManagementTest {
         val existing = ProfileStore.add(ctx, "Existing")
         val original = WeekPlan(listOf(WeekEvent("old-event", 1, 0, "09:00", EventKind.CARD, cardName = "Old")))
         WeekStore(ctx, existing.id).save(original)
-        val ids = UnitExamples.create(ctx, "Demo")
+        val ids = UnitExamples.create(ctx, "Demo", UnitExamples.sampleNames)
         assertEquals(10, ids.distinct().size)
         assertEquals(original, WeekStore(ctx, existing.id).load())
         val groups = GroupStore(ctx).load()
@@ -53,8 +53,24 @@ class UnitManagementTest {
         assertTrue(ids.all { WeekStore(ctx, it).load().events.size == 2 })
         assertTrue(ids.all { id -> ClientWeek.load(ctx, id).eventsFor(LocalDate.of(2026, 11, 30))
             .any { it.cardName == "Aamupala" || it.cardPhoto == "builtin:breakfast" } })
-        assertTrue(runCatching { UnitExamples.create(ctx, "Demo") }.isFailure)
+        assertTrue(runCatching { UnitExamples.create(ctx, "Demo", UnitExamples.sampleNames) }.isFailure)
         assertEquals(10, ProfileStore.list(ctx).count { it.id in ids })
+    }
+
+    @Test fun copyTemplateDoesNotCreateAnyResidents() {
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        val ids = UnitExamples.create(ctx, "Source", UnitExamples.sampleNames)
+        val store = GroupStore(ctx)
+        val source = store.load().first { it.kind == GroupKind.UNIT && it.name == "Source" }
+        val count = ProfileStore.list(ctx).size
+        assertTrue(UnitExamples.copyTemplate(ctx, source.id, "Empty copy").isEmpty())
+        val groups = store.load()
+        val target = groups.first { it.kind == GroupKind.UNIT && it.name == "Empty copy" }
+        assertEquals(count, ProfileStore.list(ctx).size)
+        assertTrue(Units.residents(target, groups).isEmpty())
+        assertEquals(2, Units.children(target, groups).size)
+        assertTrue(target.plan.events.isNotEmpty())
+        assertTrue(ids.all { id -> ProfileStore.list(ctx).any { it.id == id } })
     }
 
     @Test fun individualReminderChangeAffectsOnlyItsResident() {
