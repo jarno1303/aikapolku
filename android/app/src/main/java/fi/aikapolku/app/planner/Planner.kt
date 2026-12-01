@@ -1,6 +1,8 @@
 package fi.aikapolku.app.planner
 
 import fi.aikapolku.app.data.ClientDay
+import fi.aikapolku.app.data.DayChanges
+import fi.aikapolku.app.data.EventChange
 import fi.aikapolku.app.data.EventKind
 import fi.aikapolku.app.data.ExceptionKind
 import fi.aikapolku.app.data.Group
@@ -150,6 +152,7 @@ internal object Planner {
         nameOf: (residentId: String, event: WeekEvent) -> String = { _, e -> e.cardName },
         leaves: List<Leave> = emptyList(),
         leaveTitle: (Leave) -> String = { "" },
+        personalChanges: (String) -> List<EventChange> = { emptyList() },
         days: (String) -> ClientDay = { id ->
             ClientDay(ownPlans[id] ?: WeekPlan(), Units.groupsFor(all, id), id,
                 leaves = leaves.filter { it.memberId == id }, leaveTitle = leaveTitle)
@@ -163,7 +166,9 @@ internal object Planner {
             val date = monday.plusDays((d - 1).toLong())
             // Asukas → hänen päivänsä kohdat (avaimella).
             val dayItems = selected.associateWith { rid ->
-                perResident.getValue(rid).eventsFor(date).map { e -> keyOf(rid, e) to e }
+                val source = perResident.getValue(rid)
+                DayChanges.entries(source.eventsFor(date), source.withGroupChanges(personalChanges(rid)), date, null)
+                    .filterNot { it.cancelled }.map { entry -> keyOf(rid, entry.event) to entry.event }
             }
             val merged = linkedMapOf<String, PlanItem>()
             for (rid in selected) for ((key, e) in dayItems.getValue(rid)) {
