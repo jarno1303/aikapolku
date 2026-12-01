@@ -49,6 +49,8 @@ internal class AndroidPlannerStore(context: Context) : PlannerStore {
     override fun saveOwnPlan(id: String, plan: WeekPlan) {
         require(ProfileStore.list(app).any { it.id == id })
         WeekStore(app, id).save(plan)
+        fi.aikapolku.app.data.ChangeStore(app, id).clean(java.time.LocalDate.now(),
+            fi.aikapolku.app.data.ClientWeek.load(app, id, own = plan).eventIds())
         EventReminders.reschedule(app)
     }
 
