@@ -44,9 +44,8 @@ internal object Moves {
     data class Weekly(val own: WeekPlan, val group: Group?)
 
     /**
-     * Joka viikko tälle asiakkaalle. Oma kohta saa uuden ajan. Ryhmän kohdasta tulee
-     * asiakkaalle poikkeus (ei osallistu ryhmän aikaan) ja oma kohta uuteen aikaan samalla
-     * kortilla ja muistutuksella; ryhmän muiden asiakkaiden päivä ei muutu. [date] = päivä,
+     * Joka viikko tälle asiakkaalle. Oma kohta saa uuden ajan. Ryhmän kohdalle tallennetaan
+     * asukaskohtainen aikapoikkeus; alkuperäinen tunnus, sisältö ja muistutus säilyvät. [date] = päivä,
      * jolta siirto tehtiin (viikonpäivä ja oma A/B-viikko).
      */
     fun weekly(
@@ -63,7 +62,8 @@ internal object Moves {
             return Weekly(own.copy(events = own.events.map { if (it.id == eventId) moved else it }), null)
         }
         val (groupId, rawId) = GroupSchedule.parse(eventId) ?: return null
-        val group = groups.firstOrNull { it.id == groupId && memberId in it.members } ?: return null
+        val group = groups.firstOrNull { it.id == groupId && (memberId in it.members ||
+            (it.kind == GroupKind.UNIT && memberId in Units.residents(it, groups))) } ?: return null
         val raw = group.plan.event(rawId) ?: return null
         GroupSchedule.forMember(group, memberId, raw) ?: return null
         WeekSchedule.retime(raw, time) ?: return null

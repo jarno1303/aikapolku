@@ -303,7 +303,7 @@ internal fun PlannerScreen(store: PlannerStore? = null) {
     }
 
     pending?.let { p ->
-        ImpactDialog(p, residentLabels, selected, onDismiss = { pending = null }) {
+        ImpactDialog(p, if (p.movePreview.isNotEmpty()) residentLabels else names, selected, onDismiss = { pending = null }) {
             val result = runCatching {
                 when {
                     p.dayChanges != null -> planner.saveDayChanges(p.dayChanges)

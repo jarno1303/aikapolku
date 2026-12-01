@@ -147,7 +147,7 @@ internal class ClientDay(
     fun spans(date: LocalDate): List<ActivitySpan> = Units.spans(
         groups, memberId, date,
         absent = { absent(it, date) },
-        cancelled = { id -> groupChanges.any { it.date == date && it.eventId == id && !it.isStep && it.type == ChangeType.CANCEL } }
+        cancelled = { id -> withGroupChanges(ownChanges).any { it.date == date && it.eventId == id && !it.isStep && it.type == ChangeType.CANCEL } }
     ).map { span ->
         val end = withGroupChanges(ownChanges).firstOrNull { it.date == date && it.eventId == span.eventId && !it.isStep && it.until.isNotBlank() }
             ?.until?.takeIf { WeekSchedule.minutesOf(it) > WeekSchedule.minutesOf(span.start) && WeekSchedule.minutesOf(it) < WeekSchedule.minutesOf(span.end) }
