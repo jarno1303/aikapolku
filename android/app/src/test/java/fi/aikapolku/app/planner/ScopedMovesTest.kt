@@ -72,6 +72,26 @@ class ScopedMovesTest {
         assertEquals("07:30", dated.item(1, key)!!.forResident("juhani").start)
     }
 
+    @Test fun calendarMarksDatedAndRecurringTimeChangesEvenWhenBothResidentsHaveSameTime() {
+        val ids = listOf("a", "b")
+        val event = card.copy(id = key)
+        val updates = ScopedMoves.dated(emptyMap(), emptyMap(), ids.associateWith { event },
+            date, "06:30", { ChangeReveal.NOW }, { java.util.UUID.randomUUID().toString() })!!
+        val dated = Planner.week(ids, groups, emptyMap(), date, personalChanges = { updates[it].orEmpty() })
+        val item = dated.item(1, key)!!
+        assertFalse(item.timesDiffer)
+        for (id in ids) {
+            val row = item.residentItems.getValue(id)
+            assertEquals("06:30", row.start)
+            assertEquals(ResidentTimeChange(TimeChangeKind.DATED, "07:30", ""), row.timeChange)
+        }
+        val weekly = ScopedMoves.weekly(groups, root.id, card.id, setOf("a"), "06:00", false)!!
+        val next = Planner.week(ids, weekly, emptyMap(), date.plusWeeks(1)).item(1, key)!!
+        assertTrue(next.timesDiffer)
+        assertEquals(ResidentTimeChange(TimeChangeKind.RECURRING, "07:30", ""), next.residentItems.getValue("a").timeChange)
+        assertNull(next.residentItems.getValue("b").timeChange)
+    }
+
     @Test fun existingReplacementAndDurationArePreserved() {
         val event = card.copy(id = key, ongoing = true, until = "08:00")
         val existing = EventChange("existing", date, key, ChangeType.REPLACE, cardName = "Oma aamupala")
