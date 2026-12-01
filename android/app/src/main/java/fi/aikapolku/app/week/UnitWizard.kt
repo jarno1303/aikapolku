@@ -113,6 +113,7 @@ internal fun UnitWizard(onDone: (List<String>) -> Unit, onCancel: () -> Unit, qu
     var subUnits by remember { mutableStateOf(listOf<String>()) }
     var residents by remember { mutableStateOf(listOf<WizardResident>()) }
     var newCount by remember { mutableIntStateOf(0) }
+    var bulkUnit by remember { mutableStateOf<Int?>(null) }
     var meals by remember {
         mutableStateOf(UnitSetup.defaultMeals(::cardName) + if (quick)
             listOf(MealSpec("morning_meeting", cardName("morning_meeting"), "08:30", null, days = (1..5).toSet()))
@@ -155,6 +156,32 @@ internal fun UnitWizard(onDone: (List<String>) -> Unit, onCancel: () -> Unit, qu
         R.string.wizard_routines_title, R.string.wizard_preview_title
     )
     Text(stringResource(titles[step]), fontSize = 22.sp, fontWeight = FontWeight.Bold, color = AppColors.Ink, modifier = Modifier.semantics { heading() })
+
+    bulkUnit?.let { ui ->
+        var input by remember(ui) { mutableStateOf("") }
+        val names = input.split('\n', ',', ';').map { it.trim() }.filter { it.isNotBlank() }
+        val valid = names.isNotEmpty() && names.size <= 50 && names.all { it.length <= 30 }
+        fi.aikapolku.app.ui.AdaptiveAlertDialog(
+            onDismissRequest = { bulkUnit = null },
+            title = { Text(stringResource(R.string.quick_bulk_residents)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(stringResource(R.string.quick_bulk_info))
+                    OutlinedTextField(value = input, onValueChange = { input = it.take(1600) },
+                        minLines = 4, maxLines = 8, modifier = Modifier.fillMaxWidth(),
+                        label = { Text(stringResource(R.string.wizard_residents_title)) })
+                    Text(stringResource(R.string.planner_n_residents, names.size))
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = valid, onClick = {
+                    residents = residents + names.map { WizardResident("new:" + newCount++, it, ui) }
+                    bulkUnit = null
+                }) { Text(stringResource(R.string.save)) }
+            },
+            dismissButton = { TextButton(onClick = { bulkUnit = null }) { Text(stringResource(R.string.cancel)) } }
+        )
+    }
 
     when (step) {
         // 1. Yksikkö ja alayksiköt.
@@ -216,6 +243,9 @@ internal fun UnitWizard(onDone: (List<String>) -> Unit, onCancel: () -> Unit, qu
                         }
                         SecondaryButton(stringResource(R.string.wizard_add_resident), {
                             residents = residents + WizardResident("new:${newCount++}", "", ui)
+                        }, modifier = Modifier.fillMaxWidth())
+                        if (quick) SecondaryButton(stringResource(R.string.quick_bulk_residents), {
+                            bulkUnit = ui
                         }, modifier = Modifier.fillMaxWidth())
                         val free = existing.filter { p -> residents.none { it.key == p.id } }
                         if (free.isNotEmpty()) {
