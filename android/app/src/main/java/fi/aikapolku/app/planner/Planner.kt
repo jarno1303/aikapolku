@@ -222,7 +222,7 @@ internal object Planner {
                 .map {
                     val e = it.residentItems[rid]?.event
                     listOf(d, it.key, it.start, it.end, it.name, it.cardPhoto, it.kind,
-                        e?.programId, e?.notify, e?.notifyBefore, e?.ongoing, e?.week).joinToString("|")
+                        e?.programId, e?.notify, e?.notifyBefore, e?.ongoing, e?.week, e?.onceDate, e?.everyWeek).joinToString("|")
                 }
         }.sorted()
         val residents = (before.residents + after.residents).distinct()
