@@ -538,6 +538,7 @@ internal fun UnitWizard(onDone: (List<String>) -> Unit, onCancel: () -> Unit, qu
                 val store = GroupStore(app)
                 store.save(store.load() + UnitSetup.build(real) { UUID.randomUUID().toString() })
                 residents.forEach { r ->
+                    if (quick && !r.key.startsWith("new:")) return@forEach
                     val s = support[r.key] ?: WizardSupport()
                     val id = ids.getValue(r.key)
                     ClientViewPrefs.setTimeline(app, s.timeline, id)
