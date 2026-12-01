@@ -1,6 +1,8 @@
 package fi.aikapolku.app.planner
 
 import fi.aikapolku.app.data.ClientDay
+import fi.aikapolku.app.data.DayChanges
+import fi.aikapolku.app.data.EventChange
 import fi.aikapolku.app.data.EventKind
 import fi.aikapolku.app.data.ExceptionKind
 import fi.aikapolku.app.data.Group
@@ -50,7 +52,13 @@ internal data class ItemSource(val kind: SourceKind, val groupId: String = "", v
  * Yksi kohta valittujen asukkaiden viikossa. Ryhmän kohta on yksi kohta, vaikka se olisi
  * monella asukkaalla ([residents]); asukkaan oma kohta on aina yhden asukkaan.
  */
-internal data class ResidentItem(val start: String, val end: String, val name: String, val cardPhoto: String, val event: WeekEvent)
+internal enum class TimeChangeKind { DATED, RECURRING }
+
+/** Keep the original time in the caregiver calendar even after all selected residents move. */
+internal data class ResidentTimeChange(val kind: TimeChangeKind, val previousStart: String, val previousEnd: String)
+
+internal data class ResidentItem(val start: String, val end: String, val name: String, val cardPhoto: String,
+    val event: WeekEvent, val timeChange: ResidentTimeChange? = null)
 
 internal data class PlanItem(
     /** Tunniste: sama kaikille asukkaille, joilla kohta on (asukkaan päivän tunnus, omissa asukas edessä). */
@@ -150,6 +158,7 @@ internal object Planner {
         nameOf: (residentId: String, event: WeekEvent) -> String = { _, e -> e.cardName },
         leaves: List<Leave> = emptyList(),
         leaveTitle: (Leave) -> String = { "" },
+        personalChanges: (String) -> List<EventChange> = { emptyList() },
         days: (String) -> ClientDay = { id ->
             ClientDay(ownPlans[id] ?: WeekPlan(), Units.groupsFor(all, id), id,
                 leaves = leaves.filter { it.memberId == id }, leaveTitle = leaveTitle)
@@ -162,13 +171,30 @@ internal object Planner {
         for (d in 1..7) {
             val date = monday.plusDays((d - 1).toLong())
             // Asukas → hänen päivänsä kohdat (avaimella).
-            val dayItems = selected.associateWith { rid ->
-                perResident.getValue(rid).eventsFor(date).map { e -> keyOf(rid, e) to e }
+            val entries = selected.associateWith { rid ->
+                val source = perResident.getValue(rid)
+                DayChanges.entries(source.eventsFor(date), source.withGroupChanges(personalChanges(rid)), date, null)
+                    .filterNot { it.cancelled }
             }
+            val dayItems = entries.mapValues { (rid, rows) -> rows.map { keyOf(rid, it.event) to it.event } }
             val merged = linkedMapOf<String, PlanItem>()
-            for (rid in selected) for ((key, e) in dayItems.getValue(rid)) {
+            for (rid in selected) for (entry in entries.getValue(rid)) {
+                val e = entry.event
+                val key = keyOf(rid, e)
                 val prev = merged[key]
-                val individual = ResidentItem(e.time, e.until, nameOf(rid, e), e.cardPhoto, e)
+                val dated = entry.change != null && (entry.event.time != entry.original.time || entry.event.until != entry.original.until)
+                val recurring = GroupSchedule.parse(e.id)?.let { (gid, eid) ->
+                    val group = perResident.getValue(rid).groups.firstOrNull { it.id == gid }
+                    val override = group?.eventTimes?.firstOrNull { it.eventId == eid && it.memberId == rid }
+                    val raw = group?.plan?.event(eid)
+                    if (override != null && raw != null &&
+                        (entry.original.time != raw.time || entry.original.until != raw.until))
+                        ResidentTimeChange(TimeChangeKind.RECURRING, raw.time, raw.until) else null
+                }
+                val timeChange = if (dated)
+                    ResidentTimeChange(TimeChangeKind.DATED, entry.original.time, entry.original.until)
+                else recurring
+                val individual = ResidentItem(e.time, e.until, nameOf(rid, e), e.cardPhoto, e, timeChange)
                 merged[key] = if (prev == null) {
                     PlanItem(
                         key = key, day = d, start = e.time, end = e.until, name = nameOf(rid, e), cardPhoto = e.cardPhoto,

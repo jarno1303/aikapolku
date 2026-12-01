@@ -1378,7 +1378,7 @@
     <string name="planner_from">Tulee: %1$s</string>
     <string name="planner_applies">Koskee: %1$s</string>
     <string name="planner_not_for">Ei koske: %1$s</string>
-    <string name="planner_times_differ">Asukkailla on eri ajat (toiminnan omat ajat).</string>
+    <string name="planner_times_differ">Asukkailla on eri kellonajat. Tarkista henkilökohtaiset ajat yllä.</string>
     <string name="planner_conflict_line">Päällekkäin: %1$s – %2$s %3$s</string>
     <string name="planner_change_time">Muuta aikaa</string>
     <string name="planner_skip_for">Ei tietyille asukkaille</string>
@@ -1462,4 +1462,25 @@
     <string name="quick_residents_optional">Voit lisätä asukkaat nyt yksitellen tai nimilistana, tai jättää yksikön tyhjäksi ja lisätä heidät myöhemmin.</string>
     <string name="example_use_names">Käytä kuvitteellisia esimerkkinimiä</string>
     <string name="example_resident_name">Asukkaan %1$d nimi</string>
+    <string name="planner_scope_title">Muuta tapahtuman aikaa</string>
+    <string name="planner_scope_new_time">Uusi kellonaika %1$s</string>
+    <string name="planner_scope_who">Keitä muutos koskee?</string>
+    <string name="planner_scope_one">Vain asukasta %1$s</string>
+    <string name="planner_scope_selected">Valittuja asukkaita</string>
+    <string name="planner_scope_all">Kaikkia tapahtumaan osallistuvia</string>
+    <string name="planner_scope_repeat">Muutoksen voimassaolo</string>
+    <string name="planner_scope_once">Vain tällä päivämäärällä</string>
+    <string name="planner_scope_weekly">Toistuvasti viikkorungossa</string>
+    <string name="planner_scope_whole_warning">Muuttaa koko ryhmän yhteistä aikaa ja poistaa tämän tapahtuman henkilökohtaiset aikapoikkeukset. Myös uudet asukkaat saavat uuden ajan.</string>
+    <string name="planner_scope_affected">Valittu %1$d asukasta</string>
+    <string name="planner_scope_invalid">Siirto ei onnistu valitulla ajalla. Tarkista toiminnan aika, tapahtuman kesto ja osallistujat.</string>
+    <string name="planner_scope_summary">%1$s: klo %2$s – %3$s</string>
+    <string name="planner_scope_whole_activity">Muuta koko päivätoiminnan aikaa</string>
+    <string name="planner_scope_error">Tallennus epäonnistui</string>
+    <string name="planner_scope_save_failed">Muutosta ei voitu tallentaa. Tarkista asukkaiden ajat ennen uutta yritystä.</string>
+    <string name="planner_scope_resident_times">Asukaskohtaiset kellonajat</string>
+    <string name="planner_scope_show_added">Lisätään myös nykyiseen näkymään: %1$s.</string>
+    <string name="planner_time_changed">AIKAMUUTOS</string>
+    <string name="planner_time_changed_date">Vain tämä päivä</string>
+    <string name="planner_time_changed_recurring">Toistuva aikapoikkeus</string>
 </resources>

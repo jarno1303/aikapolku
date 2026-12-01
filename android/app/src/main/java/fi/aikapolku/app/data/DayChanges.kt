@@ -97,15 +97,14 @@ internal object DayChanges {
     /** Tapahtuma muutoksen jälkeen. Vaihemuutos ei muuta tapahtumaa (vain ohjelman vaihetta). */
     fun effective(original: WeekEvent, change: EventChange): WeekEvent = if (change.isStep) original else when (change.type) {
         ChangeType.CANCEL -> original
-        ChangeType.REPLACE -> original.copy(
+        ChangeType.REPLACE -> (WeekSchedule.retime(original, change.time.ifBlank { original.time }) ?: original).copy(
             // Korvattu kohta voi myös siirtyä samana päivänä (raahaus Tänään-listalla).
-            time = change.time.ifBlank { original.time },
             kind = change.kind,
             programId = if (change.kind == EventKind.PROGRAM) change.programId else "",
             cardName = if (change.kind == EventKind.CARD) change.cardName else "",
             cardPhoto = if (change.kind == EventKind.CARD) change.cardPhoto else ""
         )
-        ChangeType.MOVE -> original.copy(time = change.time.ifBlank { original.time })
+        ChangeType.MOVE -> WeekSchedule.retime(original, change.time.ifBlank { original.time }) ?: original
     }
 
     /**
@@ -236,7 +235,7 @@ internal class ChangeStore(context: Context, profileId: String = ProfileStore.cu
     fun load(): List<EventChange> = decode(prefs.getString(KEY, null))
 
     fun save(changes: List<EventChange>) {
-        prefs.edit().putString(KEY, encode(changes)).commit()
+        check(prefs.edit().putString(KEY, encode(changes)).commit()) { "Day change save failed" }
     }
 
     fun upsert(change: EventChange) {
