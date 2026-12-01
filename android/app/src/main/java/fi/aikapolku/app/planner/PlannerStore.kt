@@ -67,7 +67,8 @@ internal class AndroidPlannerStore(context: Context) : PlannerStore {
 
     override fun reveal(id: String) = fi.aikapolku.app.data.ChangeStore(app, id).lastReveal
 
-    override fun daySource(id: String, groups: List<Group>, own: WeekPlan) =
+    override fun daySource(id: String, groups: List<Group>, own: WeekPlan,
+                           changes: List<fi.aikapolku.app.data.EventChange>) =
         fi.aikapolku.app.data.ClientWeek.load(app, id, own, allOverride = groups, ownChangesOverride = changes)
 
     override fun saveDayChanges(changes: Map<String, List<fi.aikapolku.app.data.EventChange>>) {
