@@ -113,6 +113,10 @@ Valmistelu: ohjatulla aloituksella yksikkö "Poistotesti", alayksiköt A ja B, a
 
 ### Kahden laitteen siirtotesti (A5)
 
+**Ajettu 1.12. (e804e18): OK, 0 virhettä** (`tarkistukset\20261201-1929`), tabletti TB336ZU langattomasti + OnePlus CPH2609 kaapelilla.
+Kun PC:hen saa vain yhden kaapelin: `tarkistukset\yhdista-tabletti.ps1 -branch <haara>` (tabletti kaapelilla → langaton adb,
+kaapeli puhelimeen, testi käynnistyy). Tabletti on langaton, koska testi katkaisee puhelimen Wi-Fin (kohta 7).
+
 **Automaattinen (24.11.2026):** molemmat laitteet USB:llä samassa Wi-Fissä, sitten
 `aja-aikapolku.ps1 -branch <haara> -kaksiLaitetta`. Kääntää sovelluksen ja testipaketin, tunnistaa tabletin paikan laitteeksi (tai `-paikka <sarjanumero>`), ajaa `KaksiLaitettaPaikkaDeviceTest`- ja `KaksiLaitettaAsukasDeviceTest`-testit yhtä aikaa ja kerää tulokset: `tarkistukset\<aika>\kaksi-laitetta.txt` (yhteenveto ja kohdat), `paikka-kohdat.txt`, `asukas-kohdat.txt`, logcatit. Laitteiden omat tiedot otetaan talteen ja palautetaan. Kattaa alla olevat kohdat 1–9 (ei näytön ulkoasua). JarnoL:n laitteet: tabletti BRP-NX1M (paikan laite), OnePlus 12R CPH2609 (asukkaan puhelin). Testit ohitetaan tavallisessa laitetestiajossa (vaativat `-e kaksi true`). Testin jälkeen paikan laitteen oma vastaanotto ja puhelimen haku käynnistyvät, kun sovellus avataan.
 
