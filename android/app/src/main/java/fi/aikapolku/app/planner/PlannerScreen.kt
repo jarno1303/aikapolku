@@ -181,7 +181,7 @@ internal fun PlannerScreen(store: PlannerStore? = null) {
             val week = edit.event?.week ?: fi.aikapolku.app.data.WeekSchedule.weekOf(current, date)
             fi.aikapolku.app.week.WeekEventDialog(
                 initial = edit.event, day = edit.event?.day ?: focusDay, week = week,
-                programs = planner.programs(edit.id), profileId = edit.id, allowMoveDay = true,
+                programs = planner.programs(edit.id), profileId = edit.id, allowMoveDay = true, allowCategoryEdit = false,
                 onSave = { entries ->
                     ownEdit = null
                     proposeOwn(edit.id, current.copy(events = current.events.filterNot { it.id == edit.event?.id } + entries),
@@ -222,7 +222,7 @@ internal fun PlannerScreen(store: PlannerStore? = null) {
         WeekPane(plan, names, columns, focusDay, focusKey, weekOffset, m,
             onWeek = { weekOffset = it },
             onAdd = { adding = true },
-            onAddOwn = if (selected.size == 1) ({ ownEdit = OwnEdit(selected.single(), null) }) else null,
+            onAddOwn = { id -> ownEdit = OwnEdit(id, null) },
             onDay = { focusDay = it },
             onItem = { d, k -> focusDay = d; focusKey = k; pane = PlannerPane.DETAIL })
     }
@@ -383,7 +383,7 @@ private fun WeekPane(
     modifier: Modifier,
     onWeek: (Int) -> Unit,
     onAdd: () -> Unit,
-    onAddOwn: (() -> Unit)?,
+    onAddOwn: (String) -> Unit,
     onDay: (Int) -> Unit,
     onItem: (Int, String) -> Unit
 ) {
@@ -419,7 +419,7 @@ private fun WeekPane(
                 Text(stringResource(if (compare) R.string.planner_compare_week else R.string.planner_compare_residents))
             }
         }
-        if (onAddOwn != null) TextButton(onClick = onAddOwn, modifier = Modifier.fillMaxWidth()) {
+        if (plan.residents.size == 1) TextButton(onClick = { onAddOwn(plan.residents.single()) }, modifier = Modifier.fillMaxWidth()) {
             Text(stringResource(R.string.planner_add_own))
         }
         // Selite yhdellä rivillä (vierii sivuttain), ei vie korkeutta viikolta.
@@ -453,6 +453,9 @@ private fun WeekPane(
                         verticalArrangement = Arrangement.spacedBy(5.dp)) {
                         Text(names[rid] ?: "?", fontWeight = FontWeight.Bold, fontSize = 14.sp,
                             modifier = Modifier.fillMaxWidth().padding(4.dp))
+                        TextButton(onClick = { onAddOwn(rid) }, modifier = Modifier.fillMaxWidth()) {
+                            Text(stringResource(R.string.planner_add_own), fontSize = 12.sp)
+                        }
                         plan.days[focusDay].orEmpty().filter { rid in it.residents }
                             .map { it.forResident(rid) }.sortedBy { it.start }.forEach { item ->
                                 ItemChip(item, plan, names, item.key == focusKey, compact = true, resident = rid) {
