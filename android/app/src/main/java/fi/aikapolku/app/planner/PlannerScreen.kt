@@ -125,7 +125,14 @@ private enum class PlannerPane { TREE, WEEK, DETAIL }
 /** Tallentamaton muutos ja sen vaikutus (näytetään ennen tallennusta). */
 private data class PendingChange(val title: String, val after: List<Group>, val impact: PlanImpact,
     val own: Pair<String, WeekPlan>? = null,
-    val dayChanges: Map<String, List<EventChange>>? = null)
+    val dayChanges: Map<String, List<EventChange>>? = null,
+    val targeted: Set<String> = emptySet(),
+    val movePreview: List<MovePreview> = emptyList())
+
+private data class MovePreview(val id: String, val before: String?, val after: String?)
+private fun movePreview(before: PlanItem, after: PlanItem?, ids: Set<String>) = ids.map { id ->
+    MovePreview(id, before.residentItems[id]?.start, after?.residentItems?.get(id)?.start)
+}
 
 internal object PlannerLaunch {
     private var ids: List<String>? = null
@@ -146,6 +153,13 @@ internal fun PlannerScreen(store: PlannerStore? = null) {
     val groups = remember(rev, groupRev) { planner.groups() }
     val residents = remember(rev, groupRev) { planner.residents() }
     val names = remember(residents) { residents.associate { it.id to it.name.ifBlank { "?" } } }
+    val residentLabels = remember(residents, groups) {
+        residents.associate { resident ->
+            val home = groups.filter { it.kind == GroupKind.UNIT && resident.id in it.members }
+                .maxByOrNull { Units.ancestors(it, groups).size }
+            resident.id to (names[resident.id].orEmpty() + (home?.let { " · " + it.name } ?: ""))
+        }
+    }
     val initial = remember { PlannerLaunch.take() }
     var selectedIds by rememberSaveable { mutableStateOf(initial) }
     val selected = selectedIds.filter { it in names }
@@ -207,7 +221,7 @@ internal fun PlannerScreen(store: PlannerStore? = null) {
             else item.residents
         val recurring = if (group != null && ref != null) group.plan.event(ref.second)?.onceDate?.isBlank() == true
             else item.residentItems.values.firstOrNull()?.event?.onceDate?.isBlank() == true
-        if (visible != null) ScopedMoveDialog(visible, request.resident, date, weeklyIds, names, recurring,
+        if (visible != null) ScopedMoveDialog(visible, request.resident, date, weeklyIds, residentLabels, recurring,
             group != null, onDismiss = { scoped = null }) { ids, time, once, whole ->
             val title = context.getString(R.string.planner_scope_summary, item.name, shown(time),
                 context.getString(if (once) R.string.planner_scope_once else R.string.planner_scope_weekly))
@@ -220,9 +234,13 @@ internal fun PlannerScreen(store: PlannerStore? = null) {
                     val result = ScopedMoves.dated(changes, effective, events, date, time, planner::reveal) { UUID.randomUUID().toString() }
                     if (result == null) false else {
                         val after = weekOf(everyone, groups, monday, own, changes + result)
-                        pending = PendingChange(title, groups, Planner.impact(before, after), dayChanges = result)
-                        scoped = null
-                        true
+                        val moved = after.item(item.day, item.key)
+                        if (ids.any { moved?.residentItems?.get(it)?.start != time }) false else {
+                            pending = PendingChange(title, groups, Planner.impact(before, after), dayChanges = result,
+                                targeted = ids, movePreview = movePreview(visible, moved, ids))
+                            scoped = null
+                            true
+                        }
                     }
                 }
             } else if (group != null && ref != null) {
@@ -238,7 +256,8 @@ internal fun PlannerScreen(store: PlannerStore? = null) {
                                 weekOf(everyone, next, monday.plusWeeks(1), own, changes)))
                         val affected = (impacts.flatMap { it.affected } + ids).distinct()
                         pending = PendingChange(title, next, PlanImpact(affected, everyone - affected.toSet(),
-                            impacts.flatMap { it.conflictsAdded }.distinct(), impacts.flatMap { it.conflictsRemoved }.distinct()))
+                            impacts.flatMap { it.conflictsAdded }.distinct(), impacts.flatMap { it.conflictsRemoved }.distinct()),
+                            targeted = ids, movePreview = movePreview(visible, moved, ids))
                         scoped = null
                         true
                     }
@@ -282,13 +301,17 @@ internal fun PlannerScreen(store: PlannerStore? = null) {
     }
 
     pending?.let { p ->
-        ImpactDialog(p, names, selected, onDismiss = { pending = null }) {
+        ImpactDialog(p, residentLabels, selected, onDismiss = { pending = null }) {
             val result = runCatching {
                 when {
                     p.dayChanges != null -> planner.saveDayChanges(p.dayChanges)
                     p.own != null -> planner.saveOwnPlan(p.own.first, p.own.second)
                     else -> planner.saveGroups(p.after)
                 }
+            }
+            if (result.isSuccess && p.targeted.isNotEmpty()) {
+                // A move may target a resident from a different subunit. Keep them visible.
+                selectedIds = (selectedIds + p.targeted).distinct()
             }
             pending = null
             rev++
@@ -595,7 +618,9 @@ private fun ItemChip(item: PlanItem, plan: PlanWeek, names: Map<String, String>,
     val conflict = plan.conflictsOf(item.day, item.key).any { resident == null || it.residentId == resident }
     val who = if (item.allSelected || resident != null) item.coverage
         else item.coverage + " · " + item.residents.joinToString(", ") { names[it] ?: "?" }
-    val time = shown(item.start) + if (item.end.isNotBlank()) "–" + shown(item.end) else ""
+    val time = if (resident == null && item.timesDiffer)
+        item.residentItems.values.map { shown(it.start) + if (it.end.isNotBlank()) "–" + shown(it.end) else "" }.distinct().sorted().joinToString(" / ")
+        else shown(item.start) + if (item.end.isNotBlank()) "–" + shown(item.end) else ""
     val conflictText = stringResource(R.string.planner_conflict_short)
     Column(
         Modifier.fillMaxWidth()
@@ -665,6 +690,14 @@ private fun DetailPane(
         Text(stringResource(R.string.planner_applies, item.residents.joinToString(", ") { names[it] ?: "?" }), fontSize = 15.sp)
         val notFor = plan.residents.filter { it !in item.residents }
         if (notFor.isNotEmpty()) Text(stringResource(R.string.planner_not_for, notFor.joinToString(", ") { names[it] ?: "?" }), fontSize = 15.sp, color = AppColors.Muted)
+        if (item.residents.size > 1) {
+            Text(stringResource(R.string.planner_scope_resident_times), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            item.residents.forEach { id ->
+                val row = item.forResident(id)
+                Text((names[id] ?: "?") + " · " + shown(row.start) +
+                    (if (row.end.isNotBlank()) "–" + shown(row.end) else ""), fontSize = 14.sp)
+            }
+        }
         if (item.timesDiffer) Text(stringResource(R.string.planner_times_differ), fontSize = 13.sp, color = AppColors.Muted)
         plan.conflictsOf(day, item.key).forEach { c ->
             val other = plan.item(day, if (c.first == item.key) c.second else c.first)
@@ -877,11 +910,20 @@ private fun ImpactDialog(p: PendingChange, names: Map<String, String>, selected:
         title = { Text(p.title) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()).testTag("planner_impact"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                val mine = p.impact.affected.filter { it in selected }
-                val others = p.impact.affected.filter { it !in selected }
-                val notMine = selected.filter { it !in p.impact.affected }
-                Text(stringResource(R.string.planner_impact_applies, who(mine).ifBlank { "–" }), fontSize = 15.sp)
-                if (others.isNotEmpty()) Text(stringResource(R.string.planner_impact_also, who(others)), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                val allAffected = (p.impact.affected + p.targeted).distinct()
+                val notMine = selected.filter { it !in allAffected }
+                Text(stringResource(R.string.planner_impact_applies, who(allAffected).ifBlank { "–" }), fontSize = 15.sp)
+                if (p.movePreview.isNotEmpty()) {
+                    Text(stringResource(R.string.planner_scope_resident_times), fontWeight = FontWeight.Bold)
+                    p.movePreview.forEach { row ->
+                        val old = row.before?.let(::shown) ?: "–"
+                        val next = row.after?.let(::shown) ?: "–"
+                        Text((names[row.id] ?: "?") + " · " + old + " → " + next, fontSize = 15.sp)
+                    }
+                    val outside = p.targeted.filter { it !in selected }
+                    if (outside.isNotEmpty()) Text(stringResource(R.string.planner_scope_show_added, who(outside)),
+                        color = AppColors.Muted, fontSize = 13.sp)
+                }
                 if (notMine.isNotEmpty()) Text(stringResource(R.string.planner_impact_not, who(notMine)), fontSize = 15.sp, color = AppColors.Muted)
                 p.impact.conflictsRemoved.forEach { c ->
                     Text(stringResource(R.string.planner_impact_removed, names[c.residentId] ?: "?", dayNames.getOrElse(c.day - 1) { "" }),
