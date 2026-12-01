@@ -73,6 +73,26 @@ class UnitManagementTest {
         assertTrue(ids.all { id -> ProfileStore.list(ctx).any { it.id == id } })
     }
 
+    @Test fun crossUnitTimeOverridesSurviveStorageAndReload() {
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        val aino = ProfileStore.add(ctx, "Aino").id
+        val emma = ProfileStore.add(ctx, "Emma").id
+        val other = ProfileStore.add(ctx, "Other").id
+        val event = WeekEvent("shared", 1, 0, "07:30", EventKind.CARD, cardName = "Aamupala")
+        val root = Group("root", "Villa", kind = GroupKind.UNIT, plan = WeekPlan(listOf(event)))
+        val koivu = Group("koivu", "Koivu", listOf(aino, other), kind = GroupKind.UNIT, parentId = root.id)
+        val manty = Group("manty", "Mänty", listOf(emma), kind = GroupKind.UNIT, parentId = root.id)
+        val groups = listOf(root, koivu, manty)
+        val after = ScopedMoves.weekly(groups, root.id, event.id, setOf(aino, emma), "08:00", false)!!
+        GroupStore(ctx).save(after)
+        val stored = GroupStore(ctx).load()
+        assertEquals(setOf(aino, emma), stored.first { it.id == root.id }.eventTimes.map { it.memberId }.toSet())
+        val date = LocalDate.of(2026, 11, 30)
+        assertEquals("08:00", ClientWeek.load(ctx, aino).eventsFor(date).single().time)
+        assertEquals("08:00", ClientWeek.load(ctx, emma).eventsFor(date).single().time)
+        assertEquals("07:30", ClientWeek.load(ctx, other).eventsFor(date).single().time)
+    }
+
     @Test fun individualReminderChangeAffectsOnlyItsResident() {
         val monday = LocalDate.of(2026, 11, 30)
         val event = WeekEvent("own", 1, 0, "15:00", EventKind.CARD, cardName = "Reading")
