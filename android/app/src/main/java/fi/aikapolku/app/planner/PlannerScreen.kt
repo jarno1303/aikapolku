@@ -335,6 +335,7 @@ private fun WeekPane(
     onItem: (Int, String) -> Unit
 ) {
     val dayNames = stringResource(R.string.planner_day_names).split(',')
+    var compare by rememberSaveable { mutableStateOf(false) }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         // Otsikko ja viikon vaihto samalla rivillä: matalalla ruudulla viikolle jää tilaa.
         val prevLabel = stringResource(R.string.planner_prev_week)
@@ -357,8 +358,13 @@ private fun WeekPane(
             return@Column
         }
         // Keep adding available directly in the week view, even on a narrow tablet.
-        TextButton(onClick = onAdd, modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp)) {
-            Text(stringResource(R.string.planner_add_for_selected))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = onAdd, modifier = Modifier.weight(1f).heightIn(min = 44.dp)) {
+                Text(stringResource(R.string.planner_add_for_selected))
+            }
+            TextButton(onClick = { compare = !compare }, modifier = Modifier.weight(1f).heightIn(min = 44.dp)) {
+                Text(stringResource(if (compare) R.string.planner_compare_week else R.string.planner_compare_residents))
+            }
         }
         // Selite yhdellä rivillä (vierii sivuttain), ei vie korkeutta viikolta.
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -367,7 +373,40 @@ private fun WeekPane(
                     modifier = Modifier.background(PlannerColors.fill(k), RoundedCornerShape(50)).padding(horizontal = 10.dp, vertical = 3.dp))
             }
         }
-        if (columns) BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
+        if (compare || !columns) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                for (d in 1..7) {
+                    val on = d == focusDay
+                    OutlinedButton(
+                        onClick = { onDay(d) }, modifier = Modifier.weight(1f).heightIn(min = 44.dp),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
+                        colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(
+                            containerColor = if (on) AppColors.Teal else Color.White, contentColor = if (on) Color.White else AppColors.Ink)
+                    ) { Text(dayNames.getOrElse(d - 1) { "$d" }, fontSize = 13.sp, maxLines = 1) }
+                }
+            }
+        }
+        if (compare) BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
+            val width = maxOf(136.dp, (maxWidth - 6.dp * (plan.residents.size - 1)) / plan.residents.size)
+            Row(
+                Modifier.fillMaxSize().horizontalScroll(rememberScrollState()).verticalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                plan.residents.forEach { rid ->
+                    Column(Modifier.width(width).background(Color.White, RoundedCornerShape(12.dp)).padding(5.dp),
+                        verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Text(names[rid] ?: "?", fontWeight = FontWeight.Bold, fontSize = 14.sp,
+                            modifier = Modifier.fillMaxWidth().padding(4.dp))
+                        plan.days[focusDay].orEmpty().filter { rid in it.residents }
+                            .map { it.forResident(rid) }.sortedBy { it.start }.forEach { item ->
+                                ItemChip(item, plan, names, item.key == focusKey, compact = true, resident = rid) {
+                                    onItem(focusDay, item.key)
+                                }
+                            }
+                    }
+                }
+            }
+        } else if (columns) BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
             // Sarake vähintään 100 dp (sanat eivät katkea); kapeammalla viikko vierii sivuttain.
             val colWidth = maxOf(100.dp, (maxWidth - 36.dp) / 7)
             val scrollX = colWidth * 7 + 36.dp > maxWidth
@@ -389,17 +428,6 @@ private fun WeekPane(
                 }
             }
         } else {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                for (d in 1..7) {
-                    val on = d == focusDay
-                    OutlinedButton(
-                        onClick = { onDay(d) }, modifier = Modifier.weight(1f).heightIn(min = 44.dp),
-                        contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
-                        colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(
-                            containerColor = if (on) AppColors.Teal else Color.White, contentColor = if (on) Color.White else AppColors.Ink)
-                    ) { Text(dayNames.getOrElse(d - 1) { "$d" }, fontSize = 13.sp, maxLines = 1) }
-                }
-            }
             Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 plan.days[focusDay].orEmpty().forEach { item -> ItemChip(item, plan, names, item.key == focusKey, compact = false) { onItem(focusDay, item.key) } }
             }
@@ -408,9 +436,9 @@ private fun WeekPane(
 }
 
 @Composable
-private fun ItemChip(item: PlanItem, plan: PlanWeek, names: Map<String, String>, focused: Boolean, compact: Boolean, onClick: () -> Unit) {
-    val conflict = plan.conflictsOf(item.day, item.key).isNotEmpty()
-    val who = if (item.allSelected) item.coverage
+private fun ItemChip(item: PlanItem, plan: PlanWeek, names: Map<String, String>, focused: Boolean, compact: Boolean, resident: String? = null, onClick: () -> Unit) {
+    val conflict = plan.conflictsOf(item.day, item.key).any { resident == null || it.residentId == resident }
+    val who = if (item.allSelected || resident != null) item.coverage
         else item.coverage + " · " + item.residents.joinToString(", ") { names[it] ?: "?" }
     val time = shown(item.start) + if (item.end.isNotBlank()) "–" + shown(item.end) else ""
     val conflictText = stringResource(R.string.planner_conflict_short)
@@ -567,7 +595,7 @@ private fun DetailPane(
         item.residents.firstOrNull()?.let { rid ->
             HorizontalDivider()
             Text(stringResource(R.string.planner_preview, names[rid] ?: "?"), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = AppColors.Muted)
-            plan.days[day].orEmpty().filter { rid in it.residents }.forEach { i ->
+            plan.days[day].orEmpty().filter { rid in it.residents }.map { it.forResident(rid) }.sortedBy { it.start }.forEach { i ->
                 Text("${shown(i.start)}  ${i.name}", fontSize = 14.sp, fontWeight = if (i.key == item.key) FontWeight.Bold else FontWeight.Normal)
             }
         }
