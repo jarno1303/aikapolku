@@ -58,7 +58,9 @@ internal data class ActivitySpan(
     /** Kokoontumisen tunnus asukkaan päivässä (muutokset ja kuittaukset kohdistuvat tähän). */
     val eventId: String,
     /** Toiminta on peruttu tältä päivältä: asukas on kotona. */
-    val cancelled: Boolean
+    val cancelled: Boolean,
+    /** Kokoontumisen suunniteltu loppu; [end] voi olla tälle päivälle aikaisempi (oma loppuaika). */
+    val plannedEnd: String = end
 ) {
     fun covers(time: String): Boolean {
         val m = WeekSchedule.minutesOf(time)

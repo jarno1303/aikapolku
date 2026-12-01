@@ -12,8 +12,17 @@ import org.json.JSONObject
  */
 internal object PrefsSnapshot {
     private const val FILE = "kuvakaappaus-talteen.json"
+    /** Esittelyviikon talteenotto (1.12.2026): säilyy, kunnes esittely palautetaan. */
+    const val ESITTELY = "esittely-talteen.json"
 
-    private fun file(ctx: Context) = File(ctx.filesDir, FILE)
+    private fun file(ctx: Context, name: String = FILE) = File(ctx.filesDir, name)
+
+    fun has(ctx: Context, name: String): Boolean = file(ctx, name).exists()
+
+    /** Tyhjentää kaikki asetustiedostot (talteenottoa ei muuteta). */
+    fun clearAll(ctx: Context) {
+        names(ctx).forEach { prefs(ctx, it).edit().clear().commit() }
+    }
     private fun names(ctx: Context): List<String> =
         File(ctx.applicationInfo.dataDir, "shared_prefs").listFiles()
             ?.filter { it.name.endsWith(".xml") }?.map { it.name.removeSuffix(".xml") }.orEmpty()
@@ -24,8 +33,8 @@ internal object PrefsSnapshot {
         if (file(ctx).exists()) restore(ctx)
     }
 
-    /** Ottaa talteen ja tyhjentää kaikki asetustiedostot. */
-    fun save(ctx: Context) {
+    /** Ottaa talteen ja tyhjentää kaikki asetustiedostot. [name] = talteenoton tiedosto. */
+    fun save(ctx: Context, name: String = FILE) {
         val all = JSONObject()
         names(ctx).forEach { name ->
             val values = JSONObject()
@@ -43,13 +52,13 @@ internal object PrefsSnapshot {
             }
             all.put(name, values)
         }
-        file(ctx).writeText(all.toString())
+        file(ctx, name).writeText(all.toString())
         names(ctx).forEach { prefs(ctx, it).edit().clear().commit() }
     }
 
     /** Palauttaa talteen otetut arvot; esimerkin luomat tiedostot tyhjennetään ja poistetaan. */
-    fun restore(ctx: Context) {
-        val f = file(ctx)
+    fun restore(ctx: Context, name: String = FILE) {
+        val f = file(ctx, name)
         if (!f.exists()) return
         val all = JSONObject(f.readText())
         names(ctx).forEach { name ->

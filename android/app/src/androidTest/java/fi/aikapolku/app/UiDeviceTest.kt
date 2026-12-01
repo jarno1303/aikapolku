@@ -42,12 +42,27 @@ abstract class UiDeviceTest {
     protected val ctx: Context get() = instrumentation.targetContext
     protected fun t(id: Int, vararg args: Any): String = ctx.getString(id, *args)
 
+    /**
+     * Esittely (1.12.2026): tiedot jäävät laitteeseen testin jälkeen. Laitteen omat tiedot otetaan
+     * talteen omaan tiedostoonsa vain ensimmäisellä kerralla ([PrefsSnapshot.ESITTELY]).
+     */
+    protected open val keepsData: Boolean get() = false
+
     @Before
     fun baseSetUp() {
         IdlingPolicies.setMasterPolicyTimeout(30, TimeUnit.SECONDS)
         IdlingPolicies.setIdlingResourceTimeout(30, TimeUnit.SECONDS)
-        PrefsSnapshot.restoreLeftover(ctx)
-        PrefsSnapshot.save(ctx)
+        if (keepsData) {
+            // Vain pyydettäessä: muuten (esim. "aja kaikki" Android Studiossa) laitteen tiedot jäisivät tyhjiksi.
+            org.junit.Assume.assumeTrue(InstrumentationRegistry.getArguments().getString("esittely") == "true")
+            // Keskeytyneen testiajon talteenotto ensin: esittelyn talteen tulevat laitteen omat tiedot.
+            PrefsSnapshot.restoreLeftover(ctx)
+            if (PrefsSnapshot.has(ctx, PrefsSnapshot.ESITTELY)) PrefsSnapshot.clearAll(ctx)
+            else PrefsSnapshot.save(ctx, PrefsSnapshot.ESITTELY)
+        } else {
+            PrefsSnapshot.restoreLeftover(ctx)
+            PrefsSnapshot.save(ctx)
+        }
         RoleSession.load(ctx)
         RoleSession.setTestMode(ctx, true)
         // Ohjaajan näkymät näkyviin kuvakaappauksissa (asetus palautuu talteenotosta).
@@ -58,7 +73,7 @@ abstract class UiDeviceTest {
     fun baseTearDown() {
         RoleSession.toClient()
         Thread.sleep(1_000)
-        PrefsSnapshot.restore(ctx)
+        if (!keepsData) PrefsSnapshot.restore(ctx)
         RoleSession.load(ctx)
         EventReminders.reschedule(ctx)
     }

@@ -25,6 +25,9 @@ internal object Moves {
         return when (existing?.type) {
             ChangeType.CANCEL -> null
             ChangeType.REPLACE -> existing.copy(time = time)
+            // Kertakohta siirtyy itse; uusi loppuaika säilyy siirrossa.
+            ChangeType.ADD -> existing.copy(time = time)
+            ChangeType.END -> existing.copy(type = ChangeType.MOVE, time = time)
             else -> EventChange(
                 id = existing?.id ?: newId(),
                 date = date,

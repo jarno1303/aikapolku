@@ -1,6 +1,8 @@
 package fi.aikapolku.app
 
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onFirst
@@ -29,6 +31,8 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class SuunnittelutilaDeviceTest : UiDeviceTest() {
     private val dir = "/sdcard/Pictures/AikaPolku-vaaka"
+    /** Torstain Saunavuoro viikossa (sama tunniste kaikissa asetteluissa). */
+    private val saunaChip = hasTestTag("planner_item_grp:t-s:sa") and hasClickAction()
 
     private fun card(id: String, day: Int, time: String, name: String) =
         WeekEvent(id, day, WeekSchedule.WEEK_A, time, EventKind.CARD, cardName = name)
@@ -66,18 +70,25 @@ class SuunnittelutilaDeviceTest : UiDeviceTest() {
             click("Suunnittelutesti")
             waitText(t(R.string.planner_selected_n, 3))
             shot("1-puu")
-            click(t(R.string.planner_show_week))
-            click("To")
-            waitText("Saunavuoro")
+            // Kapea ruutu (puhelin pystyssä): viikko omana palanaan ja päivä kerrallaan.
+            // Leveä (tabletti, vaakatila): viikko näkyy jo puun vieressä kaikkine päivineen.
+            if (!shown(saunaChip)) {
+                click(t(R.string.planner_show_week))
+                click("To")
+            }
+            waitFor(saunaChip)
             waitText(t(R.string.planner_conflict_short))
             shot("2-viikko-to")
-            click("Saunavuoro")
+            nodes(saunaChip).onFirst().performSemanticsAction(SemanticsActions.OnClick)
             waitText(t(R.string.planner_applies, "Aino, Eero"))
             waitText(t(R.string.planner_not_for, "Liisa"))
             shot("3-tiedot")
             // Toistuva poikkeus Ainolle: vaikutus ennen tallennusta.
             click(t(R.string.planner_skip_for))
-            click("Aino")
+            // Ikkunan rivi (leveällä ruudulla puussa on myös Aino).
+            waitFor(hasText("Aino") and hasClickAction() and hasAnyAncestor(isDialog()))
+            nodes(hasText("Aino") and hasClickAction() and hasAnyAncestor(isDialog())).onFirst().performSemanticsAction(SemanticsActions.OnClick)
+            compose.waitForIdle()
             click(t(R.string.planner_next))
             waitFor(hasTestTag("planner_impact"))
             waitText(t(R.string.planner_impact_removed, "Aino", "To"))
@@ -118,15 +129,13 @@ class SuunnittelutilaDeviceTest : UiDeviceTest() {
             waitText(t(R.string.planner_units))
             click("Suunnittelutesti")
             waitText(t(R.string.planner_selected_n, 3))
-            val chip = hasTestTag("planner_item_grp:t-s:sa") and hasClickAction()
-            waitFor(chip)
+            waitFor(saunaChip)
             shot("6-vaaka")
             // Semanttinen napautus: ei vaadi vieritystä sisäkkäisissä vierityksissä (aiempi ajo jumittui).
-            nodes(chip).onFirst().performSemanticsAction(SemanticsActions.OnClick)
+            nodes(saunaChip).onFirst().performSemanticsAction(SemanticsActions.OnClick)
             compose.waitForIdle()
             // Ainolla toistuva poikkeus: sauna koskee enää Eeroa.
             waitText(t(R.string.planner_applies, "Eero"))
-            waitText(t(R.string.planner_back_to_tree))
             shot("7-vaaka-tiedot")
         }
     }

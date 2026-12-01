@@ -96,6 +96,13 @@ class KaksiLaitettaAsukasDeviceTest {
 
     /** Onko Wi-Fi-yhteys (myös silloin, kun oletusverkko on mobiilidata). */
     @Suppress("DEPRECATION")
+    /**
+     * Wi-Fin päälle/pois-tila puhelimen omasta ilmoituksesta. Verkkoluettelo ei käy tähän:
+     * OnePlus pitää Wi-Fi-tyyppisen verkon (esim. jakoyhteys) näkyvissä sammutuksen jälkeen (1.12.).
+     */
+    private fun wifiEnabled(): Boolean =
+        ctx.applicationContext.getSystemService(android.net.wifi.WifiManager::class.java)?.isWifiEnabled ?: false
+
     private fun onWifi(): Boolean {
         val cm = ctx.getSystemService(ConnectivityManager::class.java)
         return cm.allNetworks.any { cm.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true }
@@ -179,7 +186,7 @@ class KaksiLaitettaAsukasDeviceTest {
 
         // --- 7. Wi-Fi pois ja takaisin ---
         wifi(false)
-        r.check("7 Wi-Fi pois", waitUntil(30_000L, 1_000L) { !onWifi() })
+        r.check("7 Wi-Fi pois", waitUntil(30_000L, 1_000L) { !wifiEnabled() })
         val offline = runCatching { runBlocking { PlaceSync.syncNow(app) } }
         r.check("7 haku ilman Wi-Fiä ei kaadu eikä tuo mitään", offline.isSuccess && offline.getOrNull() == 0)
         val queued = runBlocking { ClientMessages.send(app, "help", MESSAGE_2) }
