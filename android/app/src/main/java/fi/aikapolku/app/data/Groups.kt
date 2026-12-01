@@ -39,6 +39,9 @@ internal data class MemberException(
     val source: String = ""
 )
 
+/** A recurring time override for a single resident, independent of card/skip exceptions. */
+internal data class MemberEventTime(val eventId: String, val memberId: String, val time: String)
+
 internal data class Group(
     val id: String,
     val name: String,
@@ -59,7 +62,8 @@ internal data class Group(
     val leaveCard: String = "",
     val returnCard: String = "",
     /** Valittujen asukkaiden joukko (ohjattu aloitus): sen kohdat korvaavat yksikön saman kortin samana päivänä. */
-    val overrides: Boolean = false
+    val overrides: Boolean = false,
+    val eventTimes: List<MemberEventTime> = emptyList()
 )
 
 /** Ryhmän rungon päättely asiakkaalle: puhdas logiikka, testattavissa ilman laitetta. */
@@ -82,7 +86,9 @@ internal object GroupSchedule {
     /** Ryhmän tapahtuma asiakkaalle: tunnus ja asiakkaan toistuva poikkeus huomioituna. Null = jää pois. */
     fun forMember(group: Group, memberId: String, event: WeekEvent): WeekEvent? {
         if (event.kind != EventKind.CARD) return null
-        val base = event.copy(id = eventId(group.id, event.id))
+        val override = group.eventTimes.firstOrNull { it.eventId == event.id && it.memberId == memberId }
+        val adjusted = override?.let { WeekSchedule.retime(event, it.time) } ?: event
+        val base = adjusted.copy(id = eventId(group.id, event.id))
         val exception = group.exceptions.firstOrNull { it.eventId == event.id && it.memberId == memberId }
         return when (exception?.kind) {
             null -> base
@@ -258,10 +264,11 @@ internal object ClientWeek {
     fun load(
         context: Context,
         profileId: String = ProfileStore.currentId(context),
-        own: WeekPlan = WeekStore(context, profileId).load()
+        own: WeekPlan = WeekStore(context, profileId).load(),
+        allOverride: List<Group>? = null
     ): ClientDay {
         val store = GroupStore(context)
-        val all = store.load()
+        val all = allOverride ?: store.load()
         // Omat ryhmät ja yksiköiden yläyksiköt (yläyksikön runko kuuluu kaikille sen asukkaille).
         val groups = Units.groupsFor(all, profileId)
         val leaves = store.leaves().filter { it.memberId == profileId }
@@ -469,6 +476,11 @@ internal class GroupStore(context: Context) {
                         .put("leaveCard", g.leaveCard)
                         .put("returnCard", g.returnCard)
                         .put("overrides", g.overrides)
+                        .put("eventTimes", JSONArray().apply {
+                            g.eventTimes.forEach {
+                                put(JSONObject().put("eventId", it.eventId).put("memberId", it.memberId).put("time", it.time))
+                            }
+                        })
                 )
             }
             return JSONObject().put("version", 1).put("groups", array).toString()
@@ -522,7 +534,17 @@ internal class GroupStore(context: Context) {
                     cardPhoto = o.optString("cardPhoto"),
                     leaveCard = o.optString("leaveCard"),
                     returnCard = o.optString("returnCard"),
-                    overrides = o.optBoolean("overrides", false)
+                    overrides = o.optBoolean("overrides", false),
+                    eventTimes = o.optJSONArray("eventTimes")?.let { a ->
+                        (0 until a.length()).mapNotNull { j ->
+                            val t = a.optJSONObject(j) ?: return@mapNotNull null
+                            val eventId = t.optString("eventId")
+                            val memberId = t.optString("memberId")
+                            val at = t.optString("time")
+                            if (eventId.isBlank() || memberId.isBlank() || !WeekSchedule.validTime(at)) null
+                            else MemberEventTime(eventId, memberId, at)
+                        }
+                    }.orEmpty()
                 )
             }
         }
