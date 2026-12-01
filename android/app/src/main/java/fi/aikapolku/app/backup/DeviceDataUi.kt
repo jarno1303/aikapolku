@@ -56,6 +56,7 @@ internal fun DeviceDataSettings() {
     var archivePassword by remember { mutableStateOf<String?>(null) }
     var askArchive by remember { mutableStateOf(false) }
     var archiveVerified by remember { mutableStateOf(false) }
+    var deletingArchive by remember { mutableStateOf<Pair<Uri, String>?>(null) }
 
     // Archive is an independent, encrypted document outside application-private data.
     // No reset before writing, reading back and decrypting the exact saved bytes.
@@ -91,6 +92,18 @@ internal fun DeviceDataSettings() {
         }
     }
 
+    val pickDeleteArchive = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            val name = runCatching {
+                context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME),
+                    null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
+            }.getOrNull()
+            if (name != null && name.startsWith("AikaPolku_arkisto_") && name.endsWith(".aikapolku"))
+                deletingArchive = uri to name
+            else message = context.getString(R.string.archive_delete_invalid)
+        }
+    }
+
     val pickFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) {
             runCatching {
@@ -116,6 +129,32 @@ internal fun DeviceDataSettings() {
         CaregiverSession.keepOpenForOwnPicker()
         pickBackup.launch(arrayOf("*/*"))
     }, modifier = Modifier.fillMaxWidth(), enabled = !busy)
+
+    TextButton(enabled = !busy, onClick = {
+        CaregiverSession.keepOpenForOwnPicker()
+        pickDeleteArchive.launch(arrayOf("*/*"))
+    }) { Text(stringResource(R.string.archive_delete), color = MaterialTheme.colorScheme.error) }
+    deletingArchive?.let { (uri, name) ->
+        AlertDialog(
+            onDismissRequest = { deletingArchive = null },
+            title = { Text(stringResource(R.string.archive_delete)) },
+            text = { Text(stringResource(R.string.archive_delete_confirm, name)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    deletingArchive = null
+                    busy = true
+                    scope.launch {
+                        val ok = withContext(Dispatchers.IO) {
+                            runCatching { android.provider.DocumentsContract.deleteDocument(context.contentResolver, uri) }.getOrDefault(false)
+                        }
+                        busy = false
+                        message = context.getString(if (ok) R.string.archive_deleted else R.string.archive_delete_failed)
+                    }
+                }) { Text(stringResource(R.string.delete), color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { deletingArchive = null }) { Text(stringResource(R.string.cancel)) } }
+        )
+    }
 
     if (askArchive) {
         PasswordTwiceDialog(stringResource(R.string.archive_start), onDismiss = { askArchive = false }) { password ->
