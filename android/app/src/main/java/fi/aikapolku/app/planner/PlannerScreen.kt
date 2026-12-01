@@ -104,6 +104,8 @@ internal object PlannerColors {
         SourceKind.LEAVE -> Color(0xFF475569)
     }
     val Conflict = Color(0xFFB91C1C)
+    val ChangedInk = Color(0xFF9A3412)
+    val ChangedFill = Color(0xFFFFF1E3)
 }
 
 @Composable
@@ -543,6 +545,8 @@ private fun WeekPane(
         }
         // Selite yhdellä rivillä (vierii sivuttain), ei vie korkeutta viikolta.
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(stringResource(R.string.planner_time_changed), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = PlannerColors.ChangedInk,
+                modifier = Modifier.background(PlannerColors.ChangedFill, RoundedCornerShape(50)).padding(horizontal = 10.dp, vertical = 3.dp))
             listOf(SourceKind.UNIT, SourceKind.SUB_UNIT, SourceKind.GROUP, SourceKind.ACTIVITY, SourceKind.OWN, SourceKind.LEAVE).forEach { k ->
                 Text(sourceLabel(k), fontSize = 12.sp, color = PlannerColors.ink(k),
                     modifier = Modifier.background(PlannerColors.fill(k), RoundedCornerShape(50)).padding(horizontal = 10.dp, vertical = 3.dp))
@@ -586,11 +590,10 @@ private fun WeekPane(
             }
         } else if (columns) BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
             // Sarake vähintään 100 dp (sanat eivät katkea); kapeammalla viikko vierii sivuttain.
-            val colWidth = maxOf(100.dp, (maxWidth - 36.dp) / 7)
+            val colWidth = maxOf(140.dp, (maxWidth - 36.dp) / 7)
             val scrollX = colWidth * 7 + 36.dp > maxWidth
             Row(
-                Modifier.fillMaxSize().verticalScroll(rememberScrollState())
-                    .then(if (scrollX) Modifier.horizontalScroll(rememberScrollState()) else Modifier),
+                Modifier.fillMaxSize().then(if (scrollX) Modifier.horizontalScroll(rememberScrollState()) else Modifier),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 for (d in 1..7) {
@@ -600,8 +603,14 @@ private fun WeekPane(
                             .padding(5.dp),
                         verticalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
-                        Text(dayNames.getOrElse(d - 1) { "$d" }, fontWeight = FontWeight.Bold, fontSize = 14.sp, modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                        plan.days[d].orEmpty().forEach { item -> ItemChip(item, plan, names, item.key == focusKey && d == focusDay, compact = true) { onItem(d, item.key, null) } }
+                        val date = plan.monday.plusDays((d - 1).toLong())
+                        Text(dayNames.getOrElse(d - 1) { "$d" } + " " + date.dayOfMonth + "." + date.monthValue + ".",
+                            fontWeight = FontWeight.Bold, fontSize = 14.sp, modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            plan.days[d].orEmpty().forEach { item -> ItemChip(item, plan, names, item.key == focusKey && d == focusDay, compact = true) { onItem(d, item.key, null) } }
+                        }
                     }
                 }
             }
@@ -618,27 +627,53 @@ private fun ItemChip(item: PlanItem, plan: PlanWeek, names: Map<String, String>,
     val conflict = plan.conflictsOf(item.day, item.key).any { resident == null || it.residentId == resident }
     val who = if (item.allSelected || resident != null) item.coverage
         else item.coverage + " · " + item.residents.joinToString(", ") { names[it] ?: "?" }
-    val time = if (resident == null && item.timesDiffer)
-        item.residentItems.values.map { shown(it.start) + if (it.end.isNotBlank()) "–" + shown(it.end) else "" }.distinct().sorted().joinToString(" / ")
-        else shown(item.start) + if (item.end.isNotBlank()) "–" + shown(item.end) else ""
+    val relevant = item.residentItems.filterKeys { resident == null || it == resident }
+    val changed = relevant.values.any { it.timeChange != null }
+    val showPeople = resident == null && (changed || item.timesDiffer)
+    val time = shown(item.start) + if (item.end.isNotBlank()) "–" + shown(item.end) else ""
     val conflictText = stringResource(R.string.planner_conflict_short)
     Column(
         Modifier.fillMaxWidth()
             .testTag("planner_item_${item.key}")
             .semantics { if (conflict) stateDescription = conflictText }
-            .background(PlannerColors.fill(item.source.kind), RoundedCornerShape(10.dp))
+            .background(if (changed) PlannerColors.ChangedFill else PlannerColors.fill(item.source.kind), RoundedCornerShape(10.dp))
             .border(
-                BorderStroke(if (conflict || focused) 2.dp else 1.dp, if (conflict) PlannerColors.Conflict else if (focused) AppColors.Teal else Color.Transparent),
+                BorderStroke(if (conflict || focused || changed) 2.dp else 1.dp, if (conflict) PlannerColors.Conflict else if (focused) AppColors.Teal else if (changed) PlannerColors.ChangedInk else Color.Transparent),
                 RoundedCornerShape(10.dp)
             )
             .clickable(role = Role.Button, onClick = onClick)
             .heightIn(min = 44.dp)
             .padding(horizontal = if (compact) 6.dp else 12.dp, vertical = 5.dp)
     ) {
-        Text(time, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = PlannerColors.ink(item.source.kind))
-        Text(item.name, fontSize = if (compact) 12.sp else 15.sp, fontWeight = FontWeight.SemiBold, color = AppColors.Ink, lineHeight = if (compact) 15.sp else 19.sp)
-        Text(sourceLabel(item.source.kind) + " · " + who, fontSize = 11.sp, color = PlannerColors.ink(item.source.kind), maxLines = if (compact) 5 else 3, overflow = TextOverflow.Ellipsis)
-        val date = item.residentItems.values.firstOrNull()?.event?.scheduledDate()
+        if (changed) Text(stringResource(R.string.planner_time_changed), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = PlannerColors.ChangedInk)
+        if (!showPeople && !changed) Text(time, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = PlannerColors.ink(item.source.kind))
+        Text(item.name, fontSize = if (compact) 14.sp else 16.sp, fontWeight = FontWeight.SemiBold, color = AppColors.Ink, lineHeight = if (compact) 17.sp else 20.sp)
+        if (showPeople) {
+            // Group people who share the same effective time and change history.
+            val rows = relevant.entries.groupBy { (_, r) -> Triple(r.start, r.end, r.timeChange) }
+                .entries.sortedBy { it.key.first }
+            rows.forEach { (key, people) ->
+                val (start, end, change) = key
+                val at = shown(start) + if (end.isNotBlank()) "–" + shown(end) else ""
+                Text(if (change != null) shown(change.previousStart) + " → " + at else at,
+                    fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                    color = if (change != null) PlannerColors.ChangedInk else AppColors.Ink)
+                Text(people.joinToString(", ") { names[it.key] ?: "?" },
+                    fontSize = 12.sp, color = AppColors.Ink)
+                if (change != null) Text(stringResource(if (change.kind == TimeChangeKind.DATED)
+                    R.string.planner_time_changed_date else R.string.planner_time_changed_recurring),
+                    fontSize = 11.sp, color = PlannerColors.ChangedInk)
+            }
+        } else if (changed) {
+            val change = relevant.values.firstNotNullOfOrNull { it.timeChange }
+            if (change != null) {
+                Text(shown(change.previousStart) + " → " + time, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = PlannerColors.ChangedInk)
+                Text(stringResource(if (change.kind == TimeChangeKind.DATED) R.string.planner_time_changed_date else R.string.planner_time_changed_recurring),
+                    fontSize = 11.sp, color = PlannerColors.ChangedInk)
+            }
+        }
+        Text(sourceLabel(item.source.kind) + " · " + if (showPeople) item.coverage else who, fontSize = 11.sp, color = PlannerColors.ink(item.source.kind), maxLines = if (compact) 5 else 3, overflow = TextOverflow.Ellipsis)
+        val date = relevant.values.firstOrNull()?.event?.scheduledDate()
         if (date != null) Text(stringResource(R.string.task_once), fontSize = 11.sp, color = PlannerColors.ink(item.source.kind))
         if (conflict) Text(conflictText, fontSize = if (compact) 11.sp else 12.sp, color = PlannerColors.Conflict, fontWeight = FontWeight.Bold)
     }
@@ -690,12 +725,20 @@ private fun DetailPane(
         Text(stringResource(R.string.planner_applies, item.residents.joinToString(", ") { names[it] ?: "?" }), fontSize = 15.sp)
         val notFor = plan.residents.filter { it !in item.residents }
         if (notFor.isNotEmpty()) Text(stringResource(R.string.planner_not_for, notFor.joinToString(", ") { names[it] ?: "?" }), fontSize = 15.sp, color = AppColors.Muted)
-        if (item.residents.size > 1) {
-            Text(stringResource(R.string.planner_scope_resident_times), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        if (item.residents.size > 1 || item.residentItems.values.any { it.timeChange != null }) {
+            Text(stringResource(R.string.planner_scope_resident_times), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
             item.residents.forEach { id ->
-                val row = item.forResident(id)
-                Text((names[id] ?: "?") + " · " + shown(row.start) +
-                    (if (row.end.isNotBlank()) "–" + shown(row.end) else ""), fontSize = 14.sp)
+                val row = item.residentItems[id]
+                if (row != null) {
+                    val change = row.timeChange
+                    val at = shown(row.start) + if (row.end.isNotBlank()) "–" + shown(row.end) else ""
+                    Text((names[id] ?: "?") + " · " + (if (change != null) shown(change.previousStart) + " → " else "") + at,
+                        fontSize = 15.sp, fontWeight = if (change != null) FontWeight.Bold else FontWeight.Normal,
+                        color = if (change != null) PlannerColors.ChangedInk else AppColors.Ink)
+                    if (change != null) Text(stringResource(if (change.kind == TimeChangeKind.DATED)
+                        R.string.planner_time_changed_date else R.string.planner_time_changed_recurring),
+                        fontSize = 12.sp, color = PlannerColors.ChangedInk)
+                }
             }
         }
         if (item.timesDiffer) Text(stringResource(R.string.planner_times_differ), fontSize = 13.sp, color = AppColors.Muted)
