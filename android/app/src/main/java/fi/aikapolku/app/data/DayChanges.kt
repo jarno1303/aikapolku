@@ -6,11 +6,19 @@ import java.time.LocalDateTime
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** Muutoksen laji: peruttu, tilalle muuta tai uusi aika (saman päivän sisällä). */
+/**
+ * Muutoksen laji: peruttu, tilalle muuta, uusi aika (saman päivän sisällä), lisätty vain tälle
+ * päivälle (esim. lääkäri) tai kestävän kohdan uusi loppuaika (esim. päivätoiminta päättyy 11.30).
+ * Vanha sovellusversio ohittaa tuntemattoman lajin ([ChangeStore.decode]).
+ */
 internal enum class ChangeType(val key: String) {
     CANCEL("cancel"),
     REPLACE("replace"),
-    MOVE("move");
+    MOVE("move"),
+    /** Kertakohta (1.12.2026): tapahtuma vain tälle päivälle; viikko-ohjelma ei muutu. */
+    ADD("add"),
+    /** Kestävän kohdan loppuaika tälle päivälle ([EventChange.until]). */
+    END("end");
 
     companion object {
         fun from(key: String?): ChangeType? = entries.firstOrNull { it.key == key }
@@ -52,6 +60,11 @@ internal data class EventChange(
     val voicePath: String = "",
     val autoPlayVoice: Boolean = false,
     val reveal: ChangeReveal = ChangeReveal.NOW,
+    /**
+     * Kestävän kohdan loppuaika tälle päivälle (lajilla END; myös siirretyllä tai korvatulla
+     * kestävällä kohdalla). Tyhjä = ennallaan.
+     */
+    val until: String = "",
     /** Näytetäänkö käyttäjälle, mikä korvattiin (yliviivattuna). Perutussa aina. */
     val showOriginal: Boolean = true,
     /**
@@ -68,6 +81,9 @@ internal data class EventChange(
     val remind: Boolean = false
 ) {
     val isStep: Boolean get() = stepId.isNotBlank()
+
+    /** Kertakohta: tapahtuma on tämä muutos itse ([DayChanges.addedEvent]). */
+    val isAdded: Boolean get() = type == ChangeType.ADD
 
     /** Kuittausavain AckStoreen ("Selvä" muutosnäkymässä). */
     val ackId: String get() = "change:$id"
@@ -94,18 +110,59 @@ internal object DayChanges {
     /** "Pysyy samana" -osiossa näytettävien tapahtumien enimmäismäärä. */
     const val UNCHANGED_SHOWN = 3
 
-    /** Tapahtuma muutoksen jälkeen. Vaihemuutos ei muuta tapahtumaa (vain ohjelman vaihetta). */
-    fun effective(original: WeekEvent, change: EventChange): WeekEvent = if (change.isStep) original else when (change.type) {
-        ChangeType.CANCEL -> original
-        ChangeType.REPLACE -> original.copy(
-            // Korvattu kohta voi myös siirtyä samana päivänä (raahaus Tänään-listalla).
-            time = change.time.ifBlank { original.time },
+    /** Kertakohdan tapahtumatunnuksen alku: "lisays-<muutoksen tunnus>". */
+    const val ADDED_PREFIX = "lisays-"
+
+    fun isAddedId(eventId: String): Boolean = eventId.startsWith(ADDED_PREFIX)
+
+    /** Kertakohdan tapahtumatunnus (muutoksen tunnuksesta). */
+    fun addedEventId(changeId: String): String = ADDED_PREFIX + changeId
+
+    /** Kertakohdan tapahtuma (päivä, aika ja sisältö muutoksesta). null = ei kertakohta. */
+    fun addedEvent(change: EventChange): WeekEvent? {
+        if (change.type != ChangeType.ADD || change.isStep || change.time.isBlank()) return null
+        return WeekEvent(
+            id = change.eventId,
+            day = change.date.dayOfWeek.value,
+            week = WeekSchedule.WEEK_A,
+            time = change.time,
             kind = change.kind,
             programId = if (change.kind == EventKind.PROGRAM) change.programId else "",
             cardName = if (change.kind == EventKind.CARD) change.cardName else "",
             cardPhoto = if (change.kind == EventKind.CARD) change.cardPhoto else ""
         )
-        ChangeType.MOVE -> original.copy(time = change.time.ifBlank { original.time })
+    }
+
+    /** Päivän kertakohdat aikajärjestyksessä (kaikki, myös vielä näkymättömät). */
+    fun addedFor(changes: List<EventChange>, date: LocalDate): List<WeekEvent> =
+        changes.filter { it.date == date && it.isAdded }.mapNotNull { addedEvent(it) }
+
+    /** Kestävän kohdan loppuaika muutoksen jälkeen (vain kestävälle; ei aikaisemmin kuin alku). */
+    private fun until(original: WeekEvent, change: EventChange, time: String): String {
+        if (!original.ongoing || change.until.isBlank()) return original.until
+        return change.until.takeIf { WeekSchedule.minutesOf(it) > WeekSchedule.minutesOf(time) } ?: original.until
+    }
+
+    /** Tapahtuma muutoksen jälkeen. Vaihemuutos ei muuta tapahtumaa (vain ohjelman vaihetta). */
+    fun effective(original: WeekEvent, change: EventChange): WeekEvent = if (change.isStep) original else when (change.type) {
+        ChangeType.CANCEL -> original
+        ChangeType.REPLACE -> {
+            // Korvattu kohta voi myös siirtyä samana päivänä (raahaus Tänään-listalla).
+            val time = change.time.ifBlank { original.time }
+            original.copy(
+                time = time,
+                kind = change.kind,
+                programId = if (change.kind == EventKind.PROGRAM) change.programId else "",
+                cardName = if (change.kind == EventKind.CARD) change.cardName else "",
+                cardPhoto = if (change.kind == EventKind.CARD) change.cardPhoto else "",
+                until = until(original, change, time)
+            )
+        }
+        ChangeType.MOVE -> change.time.ifBlank { original.time }.let { time ->
+            original.copy(time = time, until = until(original, change, time))
+        }
+        ChangeType.ADD -> original
+        ChangeType.END -> original.copy(until = until(original, change, original.time))
     }
 
     /**
@@ -135,9 +192,11 @@ internal object DayChanges {
      * null = kaikki muutokset (ohjaaja, muistutukset). Perutut ovat mukana merkittyinä.
      */
     fun entries(events: List<WeekEvent>, changes: List<EventChange>, date: LocalDate, now: LocalDateTime?): List<DayEntry> =
-        events.map { e ->
+        events.mapNotNull { e ->
             val own = changes.filter { it.date == date && it.eventId == e.id && (now == null || isRevealed(it, e, now)) }
             val change = own.firstOrNull { !it.isStep }
+            // Kertakohta näkyy käyttäjälle vasta, kun sen muutos näkyy (esim. "edellisenä iltana").
+            if (isAddedId(e.id) && change == null) return@mapNotNull null
             // Koko tapahtuman muutos korvaa vaihemuutokset (esim. peruttu ohjelma).
             val steps = if (change == null) own.filter { it.isStep } else emptyList()
             DayEntry(if (change != null) effective(e, change) else e, e, change, steps)
@@ -175,9 +234,11 @@ internal object DayChanges {
         }
     }
 
-    /** Vanhat (yli viikon) ja tapahtumaa vailla olevat muutokset pois. */
+    /** Vanhat (yli viikon) ja tapahtumaa vailla olevat muutokset pois. Kertakohta on oma tapahtumansa. */
     fun cleaned(changes: List<EventChange>, today: LocalDate, eventIds: Set<String>?): List<EventChange> =
-        changes.filter { !it.date.isBefore(today.minusDays(KEEP_DAYS)) && (eventIds == null || it.eventId in eventIds) }
+        changes.filter {
+            !it.date.isBefore(today.minusDays(KEEP_DAYS)) && (eventIds == null || it.isAdded || it.eventId in eventIds)
+        }
 
     /** Tallentaa muutoksen; samalle päivälle, tapahtumalle ja vaiheelle on vain yksi muutos. */
     fun upsert(changes: List<EventChange>, change: EventChange): List<EventChange> =
@@ -215,7 +276,7 @@ internal object DayChanges {
                     changedToday = true,
                     changedFrom = from
                 )
-                ChangeType.MOVE -> step
+                ChangeType.MOVE, ChangeType.ADD, ChangeType.END -> step
             }
         })
     }
@@ -296,6 +357,7 @@ internal class ChangeStore(context: Context, profileId: String = ProfileStore.cu
                         .put("stepName", c.stepName)
                         .put("stepPhoto", c.stepPhoto)
                         .put("remind", c.remind)
+                        .put("until", c.until)
                 )
             }
             return array.toString()
@@ -331,7 +393,9 @@ internal class ChangeStore(context: Context, profileId: String = ProfileStore.cu
                     stepId = o.optString("stepId"),
                     stepName = o.optString("stepName"),
                     stepPhoto = o.optString("stepPhoto"),
-                    remind = o.optBoolean("remind", false)
+                    remind = o.optBoolean("remind", false),
+                    until = o.optString("until").takeIf { it.isNotBlank() }
+                        ?.let { WeekSchedule.minutesOf(it).let { m -> WeekSchedule.formatTime(m / 60, m % 60) } } ?: ""
                 )
             }
         }

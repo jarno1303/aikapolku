@@ -146,7 +146,7 @@ private fun StageTitle(text: String) {
  */
 @Composable
 internal fun ReplacementChoices(
-    cancelLabel: String,
+    cancelLabel: String?,
     onCancel: () -> Unit,
     onMove: (() -> Unit)?,
     programs: List<DayProgram>,
@@ -158,8 +158,9 @@ internal fun ReplacementChoices(
         cardsByDayTime(runCatching { CardStore(context).loadCards() }.getOrDefault(emptyList())) { context.getString(it) }
     }
     var showPrograms by remember { mutableStateOf(false) }
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-        BigChoice(cancelLabel, Modifier.weight(1f), leading = {
+    // Ilman Peruttu-valintaa (kertakohta): vain kortti tai ohjelma.
+    if (cancelLabel != null || onMove != null) Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+        if (cancelLabel != null) BigChoice(cancelLabel, Modifier.weight(1f), leading = {
             androidx.compose.material3.Icon(Icons.Rounded.Close, contentDescription = null, tint = AppColors.Change)
         }, onClick = onCancel)
         if (onMove != null) {
@@ -197,7 +198,22 @@ internal fun ReplacementChoices(
 /** Valmiin kortin kuva tallennetaan tunnuksella ("builtin:id"), oma kortti omalla kuvallaan. */
 private fun cardPhoto(card: CardItem) = card.photoPath
 
-private enum class Stage { EVENT, STEP, REPLACEMENT, TIME, CONFIRM }
+/** ADD_TIME ja ADD_WHAT: kertakohta (1.12.2026); END_TIME: kestävän kohdan uusi loppuaika. */
+private enum class Stage { EVENT, STEP, REPLACEMENT, TIME, CONFIRM, ADD_TIME, ADD_WHAT, END_TIME }
+
+/** Tunti ja minuutti −/+ -painikkein (5 min välein). */
+@Composable
+private fun TimeStepper(hour: Int, minute: Int, onHour: (Int) -> Unit, onMinute: (Int) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Stepper(stringResource(R.string.week_hour_down), "−") { onHour((hour + 23) % 24) }
+        Text("%02d".format(hour), fontSize = 34.sp, fontWeight = FontWeight.Bold)
+        Stepper(stringResource(R.string.week_hour_up), "+") { onHour((hour + 1) % 24) }
+        Text(":", fontSize = 34.sp, fontWeight = FontWeight.Bold)
+        Stepper(stringResource(R.string.week_minute_down), "−") { onMinute(((minute / 5) * 5 + 55) % 60) }
+        Text("%02d".format(minute), fontSize = 34.sp, fontWeight = FontWeight.Bold)
+        Stepper(stringResource(R.string.week_minute_up), "+") { onMinute(((minute / 5) * 5 + 5) % 60) }
+    }
+}
 
 /**
  * Pikamuutos: Mikä muuttuu? → Mitä tilalle? → Valmis. Syy, äänite ja näkymisen ajankohta
@@ -239,6 +255,8 @@ internal fun QuickChangeScreen(initialDayOffset: Int, initialEventId: String?, o
     var showOriginal by rememberSaveable { mutableStateOf(store.lastShowOriginal) }
     var remind by rememberSaveable { mutableStateOf(false) }
     var showMore by rememberSaveable { mutableStateOf(false) }
+    // Uuden muutoksen tunnus pysyy samana koko kulun ajan (kertakohdan tapahtumatunnus johdetaan siitä).
+    val newChangeId by rememberSaveable { mutableStateOf(UUID.randomUUID().toString()) }
 
     // Tälle päivälle tehty muutos ei voi näkyä "edellisenä iltana": näytetään ja tallennetaan Heti.
     val shownReveal = if (dayOffset == 0 && reveal == ChangeReveal.EVENING) ChangeReveal.NOW else reveal
@@ -281,7 +299,15 @@ internal fun QuickChangeScreen(initialDayOffset: Int, initialEventId: String?, o
             Stage.STEP -> Stage.EVENT
             Stage.REPLACEMENT -> if (program != null) Stage.STEP else Stage.EVENT
             Stage.TIME -> Stage.REPLACEMENT
-            Stage.CONFIRM -> if (type == ChangeType.MOVE) Stage.TIME else Stage.REPLACEMENT
+            Stage.ADD_TIME -> Stage.EVENT
+            Stage.ADD_WHAT -> Stage.ADD_TIME
+            Stage.END_TIME -> Stage.REPLACEMENT
+            Stage.CONFIRM -> when (type) {
+                ChangeType.MOVE -> Stage.TIME
+                ChangeType.ADD -> Stage.ADD_WHAT
+                ChangeType.END -> Stage.END_TIME
+                else -> Stage.REPLACEMENT
+            }
         }
     }
     BackOverride { back() }
@@ -294,6 +320,20 @@ internal fun QuickChangeScreen(initialDayOffset: Int, initialEventId: String?, o
                 selected = dayOffset,
                 onSelect = { dayOffset = it }
             )
+            // Kertakohta vain tälle päivälle (esim. lääkäri): viikko-ohjelma ei muutu.
+            BigChoice("+  " + stringResource(R.string.change_type_add), Modifier.fillMaxWidth()) {
+                eventId = null
+                stepId = ""
+                type = ChangeType.ADD
+                kind = EventKind.CARD
+                reason = ""
+                voicePath = ""
+                autoPlay = false
+                remind = false
+                hour = 12
+                minute = 0
+                stage = Stage.ADD_TIME
+            }
             if (events.isEmpty()) Text(stringResource(R.string.quick_no_events), color = AppColors.Muted)
             events.forEach { e ->
                 val r = resolveEvent(e, programs)
@@ -384,6 +424,24 @@ internal fun QuickChangeScreen(initialDayOffset: Int, initialEventId: String?, o
                     )
                 }
             }
+            // Kertakohtaa muutetaan poistamalla ja lisäämällä uudelleen.
+            if (existing?.isAdded == true) {
+                Text(stringResource(R.string.quick_added_info), fontSize = 15.sp, color = AppColors.Muted)
+                return
+            }
+            // Kestävä kohta (esim. päivätoiminta): uusi loppuaika vain tälle päivälle.
+            if (step == null && e.ongoing) {
+                BigChoice(stringResource(R.string.change_type_end), Modifier.fillMaxWidth()) {
+                    type = ChangeType.END
+                    val base = existing?.until?.takeIf { it.isNotBlank() } ?: e.until.ifBlank { null }
+                    val m = base?.let(WeekSchedule::minutesOf) ?: (WeekSchedule.minutesOf(e.time) + 60)
+                    // Aiemmin kuin suunniteltu loppu: oletuksena tunti ennen.
+                    val start = if (base != null && existing?.until.isNullOrBlank()) (m - 60).coerceAtLeast(WeekSchedule.minutesOf(e.time) + 5) else m
+                    hour = (start / 60) % 24
+                    minute = (start % 60 / 5) * 5
+                    stage = Stage.END_TIME
+                }
+            }
             ReplacementChoices(
                 cancelLabel = stringResource(R.string.change_type_cancel),
                 onCancel = { type = ChangeType.CANCEL; stage = Stage.CONFIRM },
@@ -432,18 +490,72 @@ internal fun QuickChangeScreen(initialDayOffset: Int, initialEventId: String?, o
             )
         }
 
-        Stage.CONFIRM -> {
+        Stage.ADD_TIME -> {
+            StageTitle(stringResource(R.string.quick_add_time))
+            Text(stringResource(R.string.change_type_add), fontSize = 17.sp, color = AppColors.Muted)
+            TimeStepper(hour, minute, { hour = it }, { minute = it })
+            PrimaryButton(
+                text = stringResource(R.string.quick_next),
+                onClick = { stage = Stage.ADD_WHAT },
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+
+        Stage.ADD_WHAT -> {
+            StageTitle(stringResource(R.string.quick_add_what))
+            Text(stringResource(R.string.change_time_now, WeekSchedule.formatTime(hour, minute).replace(':', '.')), fontSize = 17.sp, color = AppColors.Muted)
+            ReplacementChoices(
+                cancelLabel = null,
+                onCancel = {},
+                onMove = null,
+                programs = programs,
+                onProgram = { p ->
+                    kind = EventKind.PROGRAM
+                    programId = p.id
+                    stage = Stage.CONFIRM
+                },
+                onCard = { card ->
+                    kind = EventKind.CARD
+                    cardName = card.name
+                    cardPhoto = cardPhoto(card)
+                    stage = Stage.CONFIRM
+                }
+            )
+        }
+
+        Stage.END_TIME -> {
             val e = event ?: run { stage = Stage.EVENT; return }
+            StageTitle(stringResource(R.string.quick_end_time))
+            Text(
+                resolveEvent(e, programs).title + " · " + e.time.replace(':', '.') +
+                    (e.until.takeIf { it.isNotBlank() }?.let { "–" + it.replace(':', '.') } ?: ""),
+                fontSize = 17.sp,
+                color = AppColors.Muted
+            )
+            TimeStepper(hour, minute, { hour = it }, { minute = it })
+            val chosen = WeekSchedule.formatTime(hour, minute)
+            PrimaryButton(
+                text = stringResource(R.string.quick_next),
+                enabled = WeekSchedule.minutesOf(chosen) > WeekSchedule.minutesOf(e.time) && chosen != e.until,
+                onClick = { stage = Stage.CONFIRM },
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+
+        Stage.CONFIRM -> {
+            val adding = type == ChangeType.ADD
+            val changeId = existing?.id ?: newChangeId
             val draft = EventChange(
-                id = existing?.id ?: UUID.randomUUID().toString(),
+                id = changeId,
                 date = date,
-                eventId = e.id,
+                eventId = if (adding) DayChanges.addedEventId(changeId) else (event?.id ?: ""),
                 type = type,
                 kind = kind,
-                programId = if (type == ChangeType.REPLACE && kind == EventKind.PROGRAM && step == null) programId else "",
-                cardName = if (type == ChangeType.REPLACE && (kind == EventKind.CARD || step != null)) cardName else "",
-                cardPhoto = if (type == ChangeType.REPLACE && (kind == EventKind.CARD || step != null)) cardPhoto else "",
-                time = if (type == ChangeType.MOVE) WeekSchedule.formatTime(hour, minute) else "",
+                programId = if ((type == ChangeType.REPLACE || adding) && kind == EventKind.PROGRAM && step == null) programId else "",
+                cardName = if ((type == ChangeType.REPLACE || adding) && (kind == EventKind.CARD || step != null)) cardName else "",
+                cardPhoto = if ((type == ChangeType.REPLACE || adding) && (kind == EventKind.CARD || step != null)) cardPhoto else "",
+                time = if (type == ChangeType.MOVE || adding) WeekSchedule.formatTime(hour, minute) else "",
+                until = if (type == ChangeType.END) WeekSchedule.formatTime(hour, minute) else (existing?.until ?: ""),
                 reason = reason.trim(),
                 voicePath = voicePath,
                 autoPlayVoice = autoPlay && voicePath.isNotBlank(),
@@ -455,6 +567,8 @@ internal fun QuickChangeScreen(initialDayOffset: Int, initialEventId: String?, o
                 // Muistutus koskee koko tapahtumaa; vaihemuutokselle sitä ei tarjota.
                 remind = remind && step == null
             )
+            // Kertakohdan tapahtuma syntyy muutoksesta; muuten valittu tapahtuma.
+            val e = (if (adding) DayChanges.addedEvent(draft) else event) ?: run { stage = Stage.EVENT; return }
             StageTitle(stringResource(R.string.quick_confirm))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 ChangeSymbol(Modifier.size(44.dp))
@@ -542,7 +656,7 @@ internal fun QuickChangeScreen(initialDayOffset: Int, initialEventId: String?, o
                     }
                     Switch(checked = remind, onCheckedChange = { remind = it }, modifier = Modifier.semantics { contentDescription = remindLabel })
                 }
-                if (type == ChangeType.REPLACE) {
+                if (type == ChangeType.REPLACE || type == ChangeType.END) {
                     val switchLabel = stringResource(R.string.change_show_original)
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(modifier = Modifier.weight(1f)) {

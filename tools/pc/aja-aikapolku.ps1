@@ -28,6 +28,7 @@ param(
     [switch]$laitetesti,
     [switch]$kuvat,
     [switch]$kaksiLaitetta,
+    [switch]$esittely,
     [string]$laitetestit = "EnsinSittenLisaaikaDeviceTest,PaivaohjelmaLisaaikaDeviceTest,MuutoskorttiDeviceTest,ProgramDayDeviceTest,EnnakkoaaniDeviceTest,KuvaJaKelloDeviceTest,YhteysDeviceTest,KohdejoukkoDeviceTest,YksikonPoistoDeviceTest,AsukaskierrosDeviceTest,KasinTestitDeviceTest,SuunnittelutilaDeviceTest"
 )
 $repo  = "$env:USERPROFILE\AndroidStudioProjects\AikaPolku"
@@ -45,7 +46,7 @@ if ($kuvat) {
 }
 
 # Kahden laitteen testi: sovellus ja testipaketti, ei JVM-testejä (ajetaan erikseen).
-if ($kaksiLaitetta) {
+if ($kaksiLaitetta -or $esittely) {
     $eiTesteja = $true
 }
 
@@ -108,7 +109,7 @@ if (-not $eiTesteja) {
     foreach ($t in ($testit -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })) { $tasks += " --tests $t" }
 }
 if ($taysi) { $tasks += " :app:lintDebug" }
-if ($laitetesti -or $kaksiLaitetta) { $tasks += " :app:assembleDebugAndroidTest" }
+if ($laitetesti -or $kaksiLaitetta -or $esittely) { $tasks += " :app:assembleDebugAndroidTest" }
 $android = "$wt\android"
 $log = "$logs\aikapolku.log"
 Remove-Item -Recurse -Force "$android\app\build\test-results" -ErrorAction SilentlyContinue
@@ -163,6 +164,21 @@ $kahdenSkripti = "$wt\tools\pc\kahden-puhelimen-testi.ps1"
 if (Test-Path $kahdenSkripti) { Copy-Item $kahdenSkripti "$repo\tarkistukset\kahden-puhelimen-testi.ps1" -Force -ErrorAction SilentlyContinue }
 $tablettiSkripti = "$wt\tools\pc\yhdista-tabletti.ps1"
 if (Test-Path $tablettiSkripti) { Copy-Item $tablettiSkripti "$repo\tarkistukset\yhdista-tabletti.ps1" -Force -ErrorAction SilentlyContinue }
+$esittelySkripti = "$wt\tools\pc\esittely-viikko.ps1"
+if (Test-Path $esittelySkripti) { Copy-Item $esittelySkripti "$repo\tarkistukset\esittely-viikko.ps1" -Force -ErrorAction SilentlyContinue }
+
+# Esittelyviikko tablettiin (vain onnistuneesta käännöksestä).
+if ($esittely) {
+    $testApkE = "$android\app\build\outputs\apk\androidTest\debug\app-debug-androidTest.apk"
+    if ($code -eq 0 -and (Test-Path $apk) -and (Test-Path $testApkE)) {
+        & powershell -ExecutionPolicy Bypass -File "$repo\tarkistukset\esittely-viikko.ps1" -vaihe aja -apk $apk -testApk $testApkE -kansio $logs
+        $ke = $LASTEXITCODE
+        "esittely=$(if ($ke -eq 0) { 'OK' } else { 'VIRHE' })" | Out-File "$logs\tulos.txt" -Append -Encoding utf8
+        if ($ke -ne 0) { $code = 1 }
+    } else {
+        "esittely=EI AJETTU (käännös)" | Out-File "$logs\tulos.txt" -Append -Encoding utf8
+    }
+}
 
 # Kahden laitteen siirtotesti (vain onnistuneesta käännöksestä).
 if ($kaksiLaitetta) {

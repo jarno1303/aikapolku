@@ -121,6 +121,31 @@ class ChangeFlowUiTest {
     }
 
     @Test
+    fun `kertakohta lisataan vain talle paivalle ja paivan rivi nayttaa sen`() {
+        var done = false
+        compose.setContent {
+            AsCaregiver(open = true) {
+                QuickChangeScreen(initialDayOffset = 0, initialEventId = null) { done = true }
+            }
+        }
+        compose.onNodeWithText("+  " + t(R.string.change_type_add)).performScrollTo().performClick()
+        // Oletusaika 12.00 → Seuraava → Lääkäri-kortti → Tallenna.
+        compose.onNodeWithText(t(R.string.quick_next)).performScrollTo().performClick()
+        compose.onNodeWithText(t(R.string.card_doctor)).performScrollTo().performClick()
+        compose.onNodeWithText(t(R.string.quick_save)).performScrollTo().performClick()
+        assertTrue(done)
+        val change = ChangeStore(context).load().single()
+        assertEquals(ChangeType.ADD, change.type)
+        assertEquals("12:00", change.time)
+        assertEquals(t(R.string.card_doctor), change.cardName)
+        assertEquals(DayChanges.addedEventId(change.id), change.eventId)
+        // Asukkaan päivässä tänään, ei viikon päästä.
+        val day = fi.aikapolku.app.data.ClientWeek.load(context)
+        assertTrue(day.eventsFor(today).any { it.id == change.eventId })
+        assertTrue(day.eventsFor(today.plusDays(7)).none { it.id == change.eventId })
+    }
+
+    @Test
     fun `pikamuutos korvaa kortin kolmella napautuksella`() {
         var done = false
         compose.setContent {

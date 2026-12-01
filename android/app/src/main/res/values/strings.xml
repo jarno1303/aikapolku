@@ -68,6 +68,8 @@
     <string name="card_reading">Lukeminen</string>
     <string name="card_rest">Lepo</string>
     <string name="card_free_time">Vapaa-aika</string>
+    <string name="card_taxi">Taksi</string>
+    <string name="card_doctor">Lääkäri</string>
     <string name="card_schoolwork">Koulutyö</string>
     <string name="card_sleep">Nukkumaan</string>
     <string name="card_snack">Välipala</string>
@@ -621,6 +623,19 @@
     <string name="change_listen">Kuuntele</string>
     <string name="change_time_was">Ennen klo %1$s</string>
     <string name="change_time_now">klo %1$s</string>
+    <!-- Kertakohdat ja oma loppuaika (1.12.2026) -->
+    <string name="change_type_add">Lisää kohta tälle päivälle</string>
+    <string name="change_type_end">Päättyy aiemmin</string>
+    <string name="change_summary_add">Uusi: %1$s klo %2$s</string>
+    <string name="change_summary_end">%1$s päättyy klo %2$s</string>
+    <string name="change_speech_add">Päivään tulee %1$s kello %2$s.</string>
+    <string name="change_speech_end">%1$s päättyy kello %2$s.</string>
+    <string name="change_added_text">Uusi tälle päivälle</string>
+    <string name="change_until_now">päättyy klo %1$s</string>
+    <string name="quick_add_time">Mihin aikaan?</string>
+    <string name="quick_add_what">Mitä tulee?</string>
+    <string name="quick_end_time">Mihin asti?</string>
+    <string name="quick_added_info">Lisätty vain tälle päivälle. Muuta poistamalla ja lisäämällä uudelleen.</string>
     <string name="backup_title">Vienti ja tuonti</string>
     <string name="backup_info">Siirrä päiväohjelmat, kortit ja viikko-ohjelma toiseen puhelimeen, jaa ohjelmapohja kollegalle tai ota varmuuskopio.</string>
     <string name="backup_export">Vie tiedostoksi</string>
