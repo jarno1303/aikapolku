@@ -24,6 +24,8 @@ internal interface PlannerStore {
     fun residents(): List<ResidentRef>
     fun groups(): List<Group>
     fun ownPlans(ids: Collection<String>): Map<String, WeekPlan>
+    fun saveOwnPlan(id: String, plan: WeekPlan) { error("Own plan editing unavailable") }
+    fun programs(id: String): List<fi.aikapolku.app.data.DayProgram> = emptyList()
     fun leaves(): List<Leave>
     /** Näytettävä nimi kohdalle (päiväohjelman nimi, kortin nimi). */
     fun nameOf(residentId: String, event: WeekEvent): String
@@ -43,6 +45,14 @@ internal class AndroidPlannerStore(context: Context) : PlannerStore {
     override fun groups(): List<Group> = GroupStore(app).load()
 
     override fun ownPlans(ids: Collection<String>): Map<String, WeekPlan> = ids.associateWith { WeekStore(app, it).load() }
+
+    override fun saveOwnPlan(id: String, plan: WeekPlan) {
+        require(ProfileStore.list(app).any { it.id == id })
+        WeekStore(app, id).save(plan)
+        EventReminders.reschedule(app)
+    }
+
+    override fun programs(id: String) = ProgramStore(app, id).load()
 
     override fun leaves(): List<Leave> = GroupStore(app).leaves()
 
