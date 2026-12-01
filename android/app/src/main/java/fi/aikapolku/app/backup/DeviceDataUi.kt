@@ -116,8 +116,29 @@ internal fun DeviceDataSettings() {
     }
     val pickBackup = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
-            restoreBytes = runCatching { context.contentResolver.openInputStream(uri)?.use { it.readBytes() } }.getOrNull()
-            if (restoreBytes == null) message = context.getString(R.string.backup_failed)
+            busy = true
+            scope.launch {
+                restoreBytes = withContext(Dispatchers.IO) {
+                    runCatching {
+                        context.contentResolver.openInputStream(uri)?.use { input ->
+                            val out = java.io.ByteArrayOutputStream()
+                            val buffer = ByteArray(65536)
+                            var size = 0L
+                            while (true) {
+                                val n = input.read(buffer)
+                                if (n < 0) break
+                                size += n
+                                // Include a little headroom for archive headers/encryption.
+                                require(size <= BackupArchive.MAX_TOTAL_BYTES.toLong() + 8L * 1024 * 1024)
+                                out.write(buffer, 0, n)
+                            }
+                            out.toByteArray()
+                        }
+                    }.getOrNull()
+                }
+                busy = false
+                if (restoreBytes == null) message = context.getString(R.string.backup_failed)
+            }
         }
     }
 
