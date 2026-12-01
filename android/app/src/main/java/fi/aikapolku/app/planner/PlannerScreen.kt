@@ -61,6 +61,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import fi.aikapolku.app.R
 import fi.aikapolku.app.data.Group
+import fi.aikapolku.app.data.EventChange
+import fi.aikapolku.app.data.WeekPlan
+import fi.aikapolku.app.data.WeekSchedule
 import fi.aikapolku.app.data.GroupKind
 import fi.aikapolku.app.data.GroupSchedule
 import fi.aikapolku.app.data.Units
@@ -121,13 +124,16 @@ private enum class PlannerPane { TREE, WEEK, DETAIL }
 
 /** Tallentamaton muutos ja sen vaikutus (näytetään ennen tallennusta). */
 private data class PendingChange(val title: String, val after: List<Group>, val impact: PlanImpact,
-    val own: Pair<String, fi.aikapolku.app.data.WeekPlan>? = null)
+    val own: Pair<String, WeekPlan>? = null,
+    val dayChanges: Map<String, List<EventChange>>? = null)
 
 internal object PlannerLaunch {
     private var ids: List<String>? = null
     fun select(residents: List<String>) { ids = residents.distinct() }
     fun take(): List<String> = ids.orEmpty().also { ids = null }
 }
+
+private data class ScopeRequest(val item: PlanItem, val resident: String?)
 
 private data class OwnEdit(val id: String, val event: fi.aikapolku.app.data.WeekEvent?)
 
@@ -147,18 +153,22 @@ internal fun PlannerScreen(store: PlannerStore? = null) {
     val monday = Planner.mondayOf(LocalDate.now()).plusWeeks(weekOffset.toLong())
     var focusDay by rememberSaveable { mutableIntStateOf(LocalDate.now().dayOfWeek.value) }
     var focusKey by rememberSaveable { mutableStateOf<String?>(null) }
+    var focusResident by rememberSaveable { mutableStateOf<String?>(null) }
     var pane by rememberSaveable { mutableStateOf(if (initial.isEmpty()) PlannerPane.TREE else PlannerPane.WEEK) }
     var adding by rememberSaveable { mutableStateOf(false) }
     var pending by remember { mutableStateOf<PendingChange?>(null) }
     var ownEdit by remember { mutableStateOf<OwnEdit?>(null) }
+    var scoped by remember { mutableStateOf<ScopeRequest?>(null) }
+    var saveFailed by remember { mutableStateOf(false) }
 
-    val plan = remember(groups, selected, monday, rev) {
-        Planner.week(selected, groups, planner.ownPlans(selected), monday, nameOf = planner::nameOf,
-            leaves = planner.leaves(), leaveTitle = planner::leaveTitle)
-    }
-    // Vaikutus lasketaan kaikille asukkaille: muutos voi koskea myös valitsemattomia (esim. yläyksikön kohta).
-    fun weekOf(ids: List<String>, gs: List<Group>) =
-        Planner.week(ids, gs, planner.ownPlans(ids), monday, nameOf = planner::nameOf, leaves = planner.leaves(), leaveTitle = planner::leaveTitle)
+    fun weekOf(ids: List<String>, gs: List<Group>, at: LocalDate = monday,
+               own: Map<String, WeekPlan> = planner.ownPlans(ids),
+               changes: Map<String, List<EventChange>> = planner.ownChanges(ids)): PlanWeek =
+        Planner.week(ids, gs, own, at, nameOf = planner::nameOf,
+            personalChanges = { changes[it].orEmpty() },
+            days = { id -> planner.daySource(id, gs, own[id] ?: WeekPlan()) })
+
+    val plan = remember(groups, selected, monday, rev, groupRev) { weekOf(selected, groups) }
     fun propose(title: String, after: List<Group>) {
         val everyone = residents.map { it.id }
         pending = PendingChange(title, after, Planner.impact(weekOf(everyone, groups), weekOf(everyone, after)))
@@ -169,8 +179,7 @@ internal fun PlannerScreen(store: PlannerStore? = null) {
         val before = planner.ownPlans(everyone)
         val next = before + (id to after)
         fun view(plans: Map<String, fi.aikapolku.app.data.WeekPlan>, week: LocalDate) =
-            Planner.week(everyone, groups, plans, week, nameOf = planner::nameOf,
-                leaves = planner.leaves(), leaveTitle = planner::leaveTitle)
+            weekOf(everyone, groups, week, plans)
         val old = before.getValue(id)
         val changed = old.events.filter { e -> after.event(e.id) != e } +
             after.events.filter { e -> old.event(e.id) != e }
@@ -181,6 +190,71 @@ internal fun PlannerScreen(store: PlannerStore? = null) {
             PlanImpact(affected, everyone.filterNot { it in affected },
                 impacts.flatMap { it.conflictsAdded }.distinct(),
                 impacts.flatMap { it.conflictsRemoved }.distinct()), id to after)
+    }
+
+    scoped?.let { request ->
+        val item = request.item
+        val date = monday.plusDays((item.day - 1).toLong())
+        val everyone = residents.map { it.id }
+        val own = planner.ownPlans(everyone)
+        val changes = planner.ownChanges(everyone)
+        val before = weekOf(everyone, groups, monday, own, changes)
+        val visible = before.item(item.day, item.key)
+        val ref = GroupSchedule.parse(item.key)
+        val group = ref?.let { (gid, _) -> groups.firstOrNull { it.id == gid } }
+        val weeklyIds = if (group != null && ref != null)
+            ScopedMoves.participants(groups, group, ref.second).filter { it in names }
+            else item.residents
+        val recurring = if (group != null && ref != null) group.plan.event(ref.second)?.onceDate?.isBlank() == true
+            else item.residentItems.values.firstOrNull()?.event?.onceDate?.isBlank() == true
+        if (visible != null) ScopedMoveDialog(visible, request.resident, date, weeklyIds, names, recurring,
+            group != null, onDismiss = { scoped = null }) { ids, time, once, whole ->
+            val title = context.getString(R.string.planner_scope_summary, item.name, shown(time),
+                context.getString(if (once) R.string.planner_scope_once else R.string.planner_scope_weekly))
+            if (once) {
+                val events = ids.mapNotNull { id -> visible.residentItems[id]?.event?.let { id to it } }.toMap()
+                if (events.size != ids.size) false else {
+                    val effective = ids.associateWith { id ->
+                        planner.daySource(id, groups, own[id] ?: WeekPlan()).withGroupChanges(changes[id].orEmpty())
+                    }
+                    val result = ScopedMoves.dated(changes, effective, events, date, time, planner::reveal) { UUID.randomUUID().toString() }
+                    if (result == null) false else {
+                        val after = weekOf(everyone, groups, monday, own, changes + result)
+                        pending = PendingChange(title, groups, Planner.impact(before, after), dayChanges = result)
+                        scoped = null
+                        true
+                    }
+                }
+            } else if (group != null && ref != null) {
+                val next = ScopedMoves.weekly(groups, group.id, ref.second, ids, time, whole)
+                if (next == null) false else {
+                    val after = weekOf(everyone, next, monday, own, changes)
+                    val moved = after.item(item.day, item.key)
+                    // Do not silently hide a selected resident's card during another activity.
+                    if (ids.any { it in visible.residents && it !in moved?.residents.orEmpty() }) false
+                    else {
+                        val impacts = listOf(Planner.impact(before, after),
+                            Planner.impact(weekOf(everyone, groups, monday.plusWeeks(1), own, changes),
+                                weekOf(everyone, next, monday.plusWeeks(1), own, changes)))
+                        val affected = (impacts.flatMap { it.affected } + ids).distinct()
+                        pending = PendingChange(title, next, PlanImpact(affected, everyone - affected.toSet(),
+                            impacts.flatMap { it.conflictsAdded }.distinct(), impacts.flatMap { it.conflictsRemoved }.distinct()))
+                        scoped = null
+                        true
+                    }
+                }
+            } else {
+                val rid = ids.singleOrNull()
+                val current = rid?.let { own[it] }
+                val raw = rid?.let { current?.event(item.key.removePrefix("own:$it:")) }
+                val moved = raw?.let { WeekSchedule.retime(it, time) }
+                if (rid == null || current == null || moved == null) false else {
+                    proposeOwn(rid, current.copy(events = current.events.map { if (it.id == moved.id) moved else it }), title)
+                    scoped = null
+                    true
+                }
+            }
+        }
     }
 
     ownEdit?.let { edit ->
@@ -209,12 +283,23 @@ internal fun PlannerScreen(store: PlannerStore? = null) {
 
     pending?.let { p ->
         ImpactDialog(p, names, selected, onDismiss = { pending = null }) {
-            if (p.own != null) planner.saveOwnPlan(p.own.first, p.own.second) else planner.saveGroups(p.after)
+            val result = runCatching {
+                when {
+                    p.dayChanges != null -> planner.saveDayChanges(p.dayChanges)
+                    p.own != null -> planner.saveOwnPlan(p.own.first, p.own.second)
+                    else -> planner.saveGroups(p.after)
+                }
+            }
             pending = null
             rev++
             GroupSession.changed()
+            saveFailed = result.isFailure
         }
     }
+    if (saveFailed) AdaptiveAlertDialog(onDismissRequest = { saveFailed = false },
+        title = { Text(stringResource(R.string.planner_scope_error)) },
+        text = { Text(stringResource(R.string.planner_scope_save_failed)) },
+        confirmButton = { TextButton(onClick = { saveFailed = false }) { Text(stringResource(R.string.cancel)) } })
     if (adding) {
         AddForSelectedDialog(groups, selected, names, onDismiss = { adding = false }) { title, after ->
             adding = false
@@ -224,20 +309,21 @@ internal fun PlannerScreen(store: PlannerStore? = null) {
 
     val tree: @Composable (Modifier) -> Unit = { m ->
         TreePane(groups, residents, selected, m,
-            onSelect = { selectedIds = it; focusKey = null },
+            onSelect = { selectedIds = it; focusKey = null; focusResident = null },
             onAdd = { adding = true },
             onShowWeek = { pane = PlannerPane.WEEK })
     }
     val week: @Composable (Modifier, Boolean) -> Unit = { m, columns ->
         WeekPane(plan, names, columns, focusDay, focusKey, weekOffset, m,
-            onWeek = { weekOffset = it },
+            onWeek = { weekOffset = it; focusKey = null; focusResident = null },
             onAdd = { adding = true },
             onAddOwn = { id -> ownEdit = OwnEdit(id, null) },
-            onDay = { focusDay = it },
-            onItem = { d, k -> focusDay = d; focusKey = k; pane = PlannerPane.DETAIL })
+            onDay = { focusDay = it; focusKey = null; focusResident = null },
+            onItem = { d, k, rid -> focusDay = d; focusKey = k; focusResident = rid; pane = PlannerPane.DETAIL })
     }
     val detail: @Composable (Modifier) -> Unit = { m ->
         DetailPane(plan, groups, names, focusDay, focusKey, m, onPropose = ::propose,
+            focusedResident = focusResident, onScopedMove = { item -> scoped = ScopeRequest(item, focusResident ?: item.residents.singleOrNull()) },
             onEditOwn = { item ->
                 val rid = item.residents.singleOrNull()
                 if (rid != null && item.source.kind == SourceKind.OWN) {
@@ -395,7 +481,7 @@ private fun WeekPane(
     onAdd: () -> Unit,
     onAddOwn: (String) -> Unit,
     onDay: (Int) -> Unit,
-    onItem: (Int, String) -> Unit
+    onItem: (Int, String, String?) -> Unit
 ) {
     val dayNames = stringResource(R.string.planner_day_names).split(',')
     var compare by rememberSaveable { mutableStateOf(false) }
@@ -469,7 +555,7 @@ private fun WeekPane(
                         plan.days[focusDay].orEmpty().filter { rid in it.residents }
                             .map { it.forResident(rid) }.sortedBy { it.start }.forEach { item ->
                                 ItemChip(item, plan, names, item.key == focusKey, compact = true, resident = rid) {
-                                    onItem(focusDay, item.key)
+                                    onItem(focusDay, item.key, rid)
                                 }
                             }
                     }
@@ -492,13 +578,13 @@ private fun WeekPane(
                         verticalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
                         Text(dayNames.getOrElse(d - 1) { "$d" }, fontWeight = FontWeight.Bold, fontSize = 14.sp, modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                        plan.days[d].orEmpty().forEach { item -> ItemChip(item, plan, names, item.key == focusKey && d == focusDay, compact = true) { onItem(d, item.key) } }
+                        plan.days[d].orEmpty().forEach { item -> ItemChip(item, plan, names, item.key == focusKey && d == focusDay, compact = true) { onItem(d, item.key, null) } }
                     }
                 }
             }
         } else {
             Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                plan.days[focusDay].orEmpty().forEach { item -> ItemChip(item, plan, names, item.key == focusKey, compact = false) { onItem(focusDay, item.key) } }
+                plan.days[focusDay].orEmpty().forEach { item -> ItemChip(item, plan, names, item.key == focusKey, compact = false) { onItem(focusDay, item.key, null) } }
             }
         }
     }
@@ -544,10 +630,12 @@ private fun DetailPane(
     key: String?,
     modifier: Modifier,
     onPropose: (String, List<Group>) -> Unit,
-    onEditOwn: (PlanItem) -> Unit
+    onEditOwn: (PlanItem) -> Unit,
+    focusedResident: String?,
+    onScopedMove: (PlanItem) -> Unit
 ) {
     val context = LocalContext.current
-    val item = key?.let { plan.item(day, it) }
+    val item = key?.let { plan.item(day, it) }?.let { if (focusedResident != null) it.forResident(focusedResident) else it }
     val dayNames = stringResource(R.string.planner_day_names).split(',')
     var skipping by rememberSaveable(key) { mutableStateOf(false) }
     var editingMembers by rememberSaveable(key) { mutableStateOf(false) }
@@ -592,9 +680,10 @@ private fun DetailPane(
         val session = if (group?.kind == GroupKind.ACTIVITY && ref != null &&
             Units.isSessionEvent(ref.second)) group.sessions.filter { it.day == day }.singleOrNull() else null
         if (item.source.kind == SourceKind.OWN) {
+            SecondaryButton(stringResource(R.string.planner_change_time), { onScopedMove(item) }, modifier = Modifier.fillMaxWidth())
             SecondaryButton(stringResource(R.string.week_edit_title), { onEditOwn(item) }, modifier = Modifier.fillMaxWidth())
         } else if (session != null && group != null) {
-            SecondaryButton(stringResource(R.string.planner_activity_edit_time), {
+            SecondaryButton(stringResource(R.string.planner_scope_whole_activity), {
                 editingActivity = true
             }, modifier = Modifier.fillMaxWidth())
             if (editingActivity) {
@@ -605,7 +694,7 @@ private fun DetailPane(
                 }
                 AdaptiveAlertDialog(
                     onDismissRequest = { editingActivity = false },
-                    title = { Text(stringResource(R.string.planner_activity_edit_time)) },
+                    title = { Text(stringResource(R.string.planner_scope_whole_activity)) },
                     text = {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(stringResource(R.string.planner_activity_edit_explain))
@@ -629,11 +718,7 @@ private fun DetailPane(
             }
         } else if (editable && ref != null && group != null) {
             val (gid, eid) = ref
-            SecondaryButton(stringResource(R.string.planner_change_time), {
-                pickTime(context, item.start) { t ->
-                    if (t != item.start) onPropose(context.getString(R.string.planner_title_move, item.name, shown(t)), Planner.moveGroupEvent(groups, gid, eid, t))
-                }
-            }, modifier = Modifier.fillMaxWidth())
+            SecondaryButton(stringResource(R.string.planner_change_time), { onScopedMove(item) }, modifier = Modifier.fillMaxWidth())
             SecondaryButton(stringResource(R.string.planner_skip_for), { skipping = true }, modifier = Modifier.fillMaxWidth(), enabled = item.residents.isNotEmpty())
             if (group.kind == GroupKind.GROUP) {
                 SecondaryButton(stringResource(R.string.planner_edit_members), { editingMembers = true }, modifier = Modifier.fillMaxWidth())
@@ -674,7 +759,7 @@ private fun DetailPane(
             )
         }
         // Näin asukas näkee päivän (ensimmäinen asukas, jolla kohta on).
-        item.residents.firstOrNull()?.let { rid ->
+        (focusedResident ?: item.residents.firstOrNull())?.let { rid ->
             HorizontalDivider()
             Text(stringResource(R.string.planner_preview, names[rid] ?: "?"), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = AppColors.Muted)
             plan.days[day].orEmpty().filter { rid in it.residents }.map { it.forResident(rid) }.sortedBy { it.start }.forEach { i ->
