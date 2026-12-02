@@ -230,5 +230,26 @@ class PilottiKuvatDeviceTest : UiDeviceTest() {
             click(t(R.string.planner_compare_residents))
             shot("asukasvertailu")
         }
+
+        // One actual dated planner week for each named fictional resident.
+        // Unlike the recurring WeekView template, this includes dated exceptions.
+        for (name in names) {
+            ProfileStore.switchTo(ctx, ids.getValue(name))
+            launch(caregiver = true, landscape = tablet) {
+                click(t(R.string.groups_title))
+                click(t(R.string.planner_open))
+                waitText(t(R.string.planner_units))
+                waitText(t(R.string.planner_selected_n, 0))
+                click(name)
+                waitText(t(R.string.planner_selected_n, 1))
+                if (!shown(hasContentDescription(t(R.string.planner_next_week)))) {
+                    click(t(R.string.planner_show_week))
+                }
+                waitFor(hasContentDescription(t(R.string.planner_next_week)))
+                val heading = "$name · " + t(R.string.planner_week_title, 1, monday.get(java.time.temporal.IsoFields.WEEK_OF_WEEK_BASED_YEAR))
+                waitText(heading)
+                shot("viikko-$name", heading)
+            }
+        }
     }
 }
