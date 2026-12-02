@@ -259,6 +259,11 @@ class PilottiKuvatDeviceTest : UiDeviceTest() {
         ProfileStore.switchTo(ctx, demo)
         DemoDay.fill(ctx, demo)
         OwnState.setEnabled(ctx, true)
+        // Mock pairing metadata only for rendering the opt-in Tell caregiver button.
+        // No real peer address, no message is sent. Actual transfer has its separate test.
+        fi.aikapolku.app.link.ClientMessages.setEnabledForClient(ctx, true)
+        check(fi.aikapolku.app.link.LinkStore(ctx).addPeer(
+            fi.aikapolku.app.link.Peer("pilot-ui-only", "Ohjaajan demo (ei yhteyttä)", ByteArray(32), receiver = true)))
         MoreTime.setMinutes(ctx, 2)
         MoreTime.setCount(ctx, 1)
         ClientViewPrefs.save(ctx, ClientViewPrefs(timeline = TimelineMode.NEXT,
@@ -282,6 +287,7 @@ class PilottiKuvatDeviceTest : UiDeviceTest() {
             click(t(R.string.support_continue))
             click(t(R.string.support_help))
             click(t(R.string.support_not_understand_button))
+            waitText(t(R.string.link_tell_helper, t(R.string.helper_caregiver_to)))
             shot("toimijuus-en-ymmarra", t(R.string.support_not_understand))
             click(t(R.string.support_continue))
             Thread.sleep(1_600)
