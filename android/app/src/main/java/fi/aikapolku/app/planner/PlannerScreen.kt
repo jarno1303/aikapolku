@@ -516,7 +516,8 @@ private fun WeekPane(
         val nextLabel = stringResource(R.string.planner_next_week)
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                stringResource(R.string.planner_week_title, plan.residents.size, plan.monday.get(IsoFields.WEEK_OF_WEEK_BASED_YEAR)),
+                (plan.residents.singleOrNull()?.let { names[it] }?.let { "$it · " } ?: "") +
+                    stringResource(R.string.planner_week_title, plan.residents.size, plan.monday.get(IsoFields.WEEK_OF_WEEK_BASED_YEAR)),
                 fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f).semantics { heading() }
             )
