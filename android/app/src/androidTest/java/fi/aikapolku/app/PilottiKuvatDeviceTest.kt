@@ -258,6 +258,9 @@ class PilottiKuvatDeviceTest : UiDeviceTest() {
         val demo = ProfileStore.add(ctx, "Toimijuus (demo)").id
         ProfileStore.switchTo(ctx, demo)
         DemoDay.fill(ctx, demo)
+        OwnState.setEnabled(ctx, true)
+        MoreTime.setMinutes(ctx, 2)
+        MoreTime.setCount(ctx, 1)
         ClientViewPrefs.save(ctx, ClientViewPrefs(timeline = TimelineMode.NEXT,
             showTimer = true, showFirstThen = true, showPrograms = true))
         val cards = CardStore(ctx)
@@ -273,6 +276,22 @@ class PilottiKuvatDeviceTest : UiDeviceTest() {
             shot("toimijuus-ohjelmavaihe", t(R.string.card_breakfast))
             click(t(R.string.support_break))
             shot("toimijuus-tauko", t(R.string.support_continue))
+            click(t(R.string.own_state_open))
+            shot("toimijuus-oma-tila", t(R.string.own_state_question_faces))
+            click(t(R.string.own_state_skip))
+            click(t(R.string.support_continue))
+            click(t(R.string.support_help))
+            click(t(R.string.support_not_understand_button))
+            shot("toimijuus-en-ymmarra", t(R.string.support_not_understand))
+            click(t(R.string.support_continue))
+            Thread.sleep(1_600)
+            click(t(R.string.run_done_button))
+            waitText(t(R.string.card_brush_teeth))
+            waitReal(75_000L) {
+                compose.mainClock.advanceTimeBy(500)
+                visibleText(t(R.string.support_more_time))
+            }
+            shot("toimijuus-lisaaika", t(R.string.support_more_time))
         }
         // Clear only the demo profile's interrupted run before opening other tools.
         fi.aikapolku.app.programs.run.PrefsRunProgress(ctx).clear()
@@ -291,6 +310,13 @@ class PilottiKuvatDeviceTest : UiDeviceTest() {
             waitText(label)
             nodes(hasText(label)).onFirst().performScrollTo()
             shot("toimijuus-tuen-taso", label)
+        }
+        launch(caregiver = true, landscape = tablet) {
+            click(t(R.string.home_settings))
+            click(t(R.string.settings_messages))
+            val label = t(R.string.settings_messages)
+            nodes(hasText(label) and hasClickAction()).onFirst().performScrollTo()
+            shot("toimijuus-viestiasetukset", label)
         }
         // Actual calendar control (not an invented mockup).
         launch(caregiver = true, landscape = tablet) {
