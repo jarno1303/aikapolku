@@ -184,6 +184,12 @@ class KaksiLaitettaAsukasDeviceTest {
         val rows = fi.aikapolku.app.data.DayChanges.entries(source.eventsFor(day), source.withGroupChanges(changes), day, null)
         r.check("4 kertakohta siirtyi", rows.any { it.event.cardName == "Kertameno KAKSI" && it.event.time == "12:00" })
         r.check("4 oma päivämuutos siirtyi", rows.any { it.event.id == KaksiLaitetta.AINO_EVENT && it.event.time == "11:00" })
+        val future = day.plusDays(21)
+        val futureRows = fi.aikapolku.app.data.DayChanges.entries(source.eventsFor(future), source.withGroupChanges(changes), future, null)
+        r.check("4 neljännen viikon kertakohta siirtyi vain oikealle päivälle",
+            futureRows.any { it.event.cardName == "Tuleva KAKSI" && it.event.time == "14:00" } &&
+            rows.none { it.event.cardName == "Tuleva KAKSI" } &&
+            source.eventsFor(future.plusDays(1)).none { it.cardName == "Tuleva KAKSI" })
         val times = fi.aikapolku.app.data.GroupStore(app).load().flatMap { it.eventTimes }
         r.check("4 oma viikoittainen aikapoikkeus siirtyi", times.any { it.memberId == local && it.time == "06:45" })
         r.check("4 toisen aikapoikkeus ja kertakohta eivät vuoda", times.none { it.memberId != local || it.time == "09:45" } &&
