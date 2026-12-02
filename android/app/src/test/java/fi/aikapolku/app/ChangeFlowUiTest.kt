@@ -220,8 +220,15 @@ class ChangeFlowUiTest {
         var done = false
         compose.setContent {
             AsCaregiver(open = true) {
-                QuickChangeScreen(initialDayOffset = 21, initialEventId = null) { done = true }
+                QuickChangeScreen(initialDayOffset = 0, initialEventId = null) { done = true }
             }
+        }
+        compose.onNodeWithText(t(R.string.quick_pick_date,
+            today.format(java.time.format.DateTimeFormatter.ofPattern("d.M.yyyy")))).performScrollTo().performClick()
+        compose.runOnIdle {
+            val picker = org.robolectric.shadows.ShadowDialog.getLatestDialog() as android.app.DatePickerDialog
+            picker.datePicker.updateDate(future.year, future.monthValue - 1, future.dayOfMonth)
+            picker.getButton(android.content.DialogInterface.BUTTON_POSITIVE).performClick()
         }
         compose.onNodeWithText(t(R.string.quick_pick_date,
             future.format(java.time.format.DateTimeFormatter.ofPattern("d.M.yyyy")))).assertExists()
