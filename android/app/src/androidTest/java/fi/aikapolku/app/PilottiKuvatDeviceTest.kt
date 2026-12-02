@@ -49,25 +49,29 @@ class PilottiKuvatDeviceTest : UiDeviceTest() {
         }
     }
 
+    private fun eventMatcher(text: String): SemanticsMatcher =
+        hasText(text, substring = true, ignoreCase = true) or
+            hasContentDescription(text, substring = true, ignoreCase = true)
+
     private fun visibleText(text: String): Boolean = runCatching {
-        val matcher = hasText(text, substring = true, ignoreCase = true)
-        val matches = nodes(matcher)
+        val matches = nodes(eventMatcher(text))
         matches.fetchSemanticsNodes().indices.any { index ->
             runCatching { matches[index].assertIsDisplayed(); true }.getOrDefault(false)
         }
     }.getOrDefault(false)
 
-    // The caregiver's timeline may open at the beginning of the day. Scroll
-    // to the actual changed event instead of capturing an unrelated morning row.
+    // TodayRow merges its title and change summary into an accessibility
+    // description. The whole day is composed in a vertically scrolling Column,
+    // so target the actual row, even when it is below the viewport.
     private fun revealEvent(text: String) {
         settleForScreenshot()
-        repeat(12) {
-            if (visibleText(text)) return
-            compose.onRoot().performTouchInput { swipeUp(durationMillis = 550) }
-            compose.waitForIdle()
-            Thread.sleep(350)
-        }
-        check(visibleText(text)) { "Kuvattava tapahtuma ei tullut näkyviin: $text" }
+        val matcher = hasContentDescription(text, substring = true, ignoreCase = true)
+        waitFor(matcher, timeoutMs = 10_000L)
+        val row = nodes(matcher).onFirst()
+        row.performScrollTo()
+        compose.waitForIdle()
+        Thread.sleep(settleMs)
+        row.assertIsDisplayed()
     }
 
     private fun shot(name: String, expectedText: String? = null) {
@@ -198,7 +202,7 @@ class PilottiKuvatDeviceTest : UiDeviceTest() {
             }
             launch(caregiver = true, landscape = tablet) {
                 val target = when (key) {
-                    "cancel" -> "Oma ulkoilu"
+                    "cancel" -> t(R.string.change_summary_cancel, "Oma ulkoilu")
                     "replace" -> "Lukeminen"
                     else -> null
                 }
