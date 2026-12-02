@@ -153,7 +153,7 @@ class PilottiKuvatDeviceTest : UiDeviceTest() {
                 card("own-$index-$d", d, "18:45", if (index == 2) "Pyykinpesu" else "Oma ulkoilu", "outdoors")
             }))
         }
-        // Each week includes a cancellation, replacement, early end, doctor/taxis and cross-unit move.
+        // First week covers all five demo situations; later weeks have different, isolated exceptions.
         val updates = people.associateWith { mutableListOf<EventChange>() }
         for (week in 0..3) {
             val date = today.plusWeeks(week.toLong())
@@ -162,17 +162,17 @@ class PilottiKuvatDeviceTest : UiDeviceTest() {
                        title: String = "", art: String = "", until: String = "") =
                 EventChange("pilot-$week-$id", date, target, kind, cardName = title,
                     cardPhoto = if (art.isBlank()) "" else "builtin:$art", time = at, until = until)
-            add(0, change("cancel", "own-0-$day", ChangeType.CANCEL))
-            add(2, change("replace", "own-2-$day", ChangeType.REPLACE, title = "Lukeminen", art = "reading"))
-            add(1, change("end", GroupSchedule.eventId(activity.id, Units.sessionEventId(day)), ChangeType.END, until = "10:30"))
-            for ((key, time, title) in listOf(Triple("taxi1", "10:40", "Taksi lääkäriin"),
+            if (week == 0 || week == 2) add(0, change("cancel", "own-0-$day", ChangeType.CANCEL))
+            if (week == 0 || week == 1) add(2, change("replace", "own-2-$day", ChangeType.REPLACE, title = "Lukeminen", art = "reading"))
+            if (week == 0) add(1, change("end", GroupSchedule.eventId(activity.id, Units.sessionEventId(day)), ChangeType.END, until = "10:30"))
+            if (week == 0) for ((key, time, title) in listOf(Triple("taxi1", "10:40", "Taksi lääkäriin"),
                 Triple("doctor", "11:00", "Lääkärikäynti"), Triple("taxi2", "11:45", "Taksi kotiin"))) {
                 val id = "pilot-$week-$key"
                 add(1, EventChange(id, date, DayChanges.addedEventId(id), ChangeType.ADD, cardName = title,
                     cardPhoto = if (key == "doctor") "builtin:doctor" else "builtin:taxi", time = time))
             }
-            for (index in listOf(0, 6)) add(index, change("move-$index", GroupSchedule.eventId(root.id, "breakfast-$day"), ChangeType.MOVE, "06:30"))
-            GroupStore(ctx).upsertLeave(Leave("pilot-leave-$week", people[8], date.atStartOfDay(),
+            if (week == 0 || week == 3) for (index in listOf(0, 6)) add(index, change("move-$index", GroupSchedule.eventId(root.id, "breakfast-$day"), ChangeType.MOVE, "06:30"))
+            if (week == 0 || week == 3) GroupStore(ctx).upsertLeave(Leave("pilot-leave-$week", people[8], date.atStartOfDay(),
                 date.plusDays(2).atTime(18, 0)))
         }
         updates.forEach { (id, changes) -> ChangeStore(ctx, id).save(changes) }
@@ -183,13 +183,14 @@ class PilottiKuvatDeviceTest : UiDeviceTest() {
             val m = monday.plusWeeks(week.toLong())
             val p = planner(people, GroupStore(ctx).load(), m)
             val item = p.item(day, GroupSchedule.eventId(root.id, "breakfast-$day"))!!
-            assertEquals("06:30", item.forResident(people[0]).start)
-            assertEquals("06:30", item.forResident(people[6]).start)
+            val breakfast = if (week == 0 || week == 3) "06:30" else "07:30"
+            assertEquals(breakfast, item.forResident(people[0]).start)
+            assertEquals(breakfast, item.forResident(people[6]).start)
             assertEquals("07:30", item.forResident(people[1]).start)
             val eero = ClientWeek.load(ctx, people[1])
-            assertEquals("10:30", eero.spans(date).single().end)
-            assertTrue(eero.eventsFor(date).any { it.cardName == "Lääkärikäynti" })
-            assertTrue(ClientWeek.load(ctx, people[8]).eventsFor(date).any { it.id.startsWith(Leave.PREFIX) })
+            assertEquals(if (week == 0) "10:30" else "12:00", eero.spans(date).single().end)
+            assertEquals(week == 0, eero.eventsFor(date).any { it.cardName == "Lääkärikäynti" })
+            assertEquals(week == 0 || week == 3, ClientWeek.load(ctx, people[8]).eventsFor(date).any { it.id.startsWith(Leave.PREFIX) })
         }
         val tablet = ctx.resources.configuration.smallestScreenWidthDp >= 600
         for ((key, name) in listOf("cancel" to "Aino", "doctor" to "Eero", "replace" to "Liisa",
@@ -250,6 +251,54 @@ class PilottiKuvatDeviceTest : UiDeviceTest() {
                 waitText(heading)
                 shot("viikko-$name", heading)
             }
+        }
+
+        // Separate fictional profile for agency demonstrations, created only after the unit
+        // screenshots so the unit still has exactly ten residents. PrefsSnapshot restores data.
+        val demo = ProfileStore.add(ctx, "Toimijuus (demo)").id
+        ProfileStore.switchTo(ctx, demo)
+        DemoDay.fill(ctx, demo)
+        ClientViewPrefs.save(ctx, ClientViewPrefs(timeline = TimelineMode.NEXT,
+            showTimer = true, showFirstThen = true, showPrograms = true))
+        val cards = CardStore(ctx)
+        cards.saveSelection(cards.loadSelection().copy(firstName = "Hampaiden pesu",
+            firstPhoto = "builtin:brush_teeth", nextName = "Musiikki", nextPhoto = "builtin:music"))
+        launch(caregiver = false, landscape = tablet) {
+            shot("toimijuus-oma-paiva", t(R.string.demo_program_name))
+            click(t(R.string.today_start))
+            waitText(t(R.string.program_start_count, 3))
+            shot("toimijuus-paivaohjelma", t(R.string.program_start_count, 3))
+            click(t(R.string.today_start))
+            waitText(t(R.string.card_breakfast))
+            shot("toimijuus-ohjelmavaihe", t(R.string.card_breakfast))
+            click(t(R.string.support_break))
+            shot("toimijuus-tauko", t(R.string.support_continue))
+        }
+        // Clear only the demo profile's interrupted run before opening other tools.
+        fi.aikapolku.app.programs.run.PrefsRunProgress(ctx).clear()
+        launch(caregiver = false, landscape = tablet) {
+            click(t(R.string.ensin_sitten))
+            shot("toimijuus-ensin-sitten", "Hampaiden pesu")
+        }
+        launch(caregiver = false, landscape = tablet) {
+            click(t(R.string.timer_title))
+            shot("toimijuus-ajastin", t(R.string.timer_title))
+        }
+        launch(caregiver = true, landscape = tablet) {
+            click(t(R.string.home_settings))
+            click(t(R.string.support_level_title))
+            val label = t(R.string.support_level_much)
+            waitText(label)
+            nodes(hasText(label)).onFirst().performScrollTo()
+            shot("toimijuus-tuen-taso", label)
+        }
+        // Actual calendar control (not an invented mockup).
+        launch(caregiver = true, landscape = tablet) {
+            click(t(R.string.quick_title))
+            val label = t(R.string.quick_pick_date, today.format(java.time.format.DateTimeFormatter.ofPattern("d.M.yyyy")))
+            waitText(label)
+            nodes(hasText(label)).onFirst().performScrollTo()
+            shot("muutos-paivamaaravalinta", label)
         }
     }
 }
