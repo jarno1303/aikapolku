@@ -18,6 +18,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material3.Icon
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -303,11 +304,11 @@ private fun TodayRow(
         color = if (isCurrent) AppColors.TealSoft else Color.White,
         modifier = Modifier
             .fillMaxWidth()
-            .alpha(if (isPast) 0.45f else 1f)
+            .alpha(if (isPast && change == null) 0.8f else 1f)
             .then(
                 when {
+                    change != null -> Modifier.border(2.dp, AppColors.Change, RoundedCornerShape(18.dp))
                     isCurrent -> Modifier.border(2.dp, AppColors.Teal, RoundedCornerShape(18.dp))
-                    change != null -> Modifier.border(2.dp, AppColors.ChangeFill, RoundedCornerShape(18.dp))
                     else -> Modifier
                 }
             )
@@ -344,7 +345,7 @@ private fun TodayRow(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
-                if (changeText != null && !item.cancelled) {
+                if (changeText != null) {
                     Text(changeText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = AppColors.Change, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
                 if (doneText != null) {
@@ -451,7 +452,7 @@ internal fun EventCardScreen(name: String, photo: String, doneAt: String?, onDon
     }
 }
 
-/** Pieni muutospainike tapahtumarivillä: oranssi muutosmerkki, kosketusalue 48 dp. */
+/** Neutraali toimintopainike (48 dp); oranssi muutosmerkki varataan toteutuneelle muutokselle. */
 @Composable
 internal fun ChangeButton(description: String, onClick: () -> Unit) {
     Box(
@@ -462,13 +463,19 @@ internal fun ChangeButton(description: String, onClick: () -> Unit) {
             .semantics { contentDescription = description },
         contentAlignment = Alignment.Center
     ) {
-        ChangeSymbol(Modifier.size(30.dp))
+        Icon(
+            Icons.Rounded.MoreVert,
+            contentDescription = null,
+            tint = AppColors.Muted,
+            modifier = Modifier.size(24.dp)
+        )
     }
 }
 
 /**
  * Ohjaajan etusivun päivä: kaikki tämän päivän tapahtumat (myös perutut ja tehdyt) ja
- * jokaisella rivillä muutosmerkki. Ohjaaja näkee muutokset heti.
+ * jokaisella rivillä neutraali toimintopainike. Muutosmerkki vain muutetulla tapahtumalla.
+ * Ohjaaja näkee muutokset heti.
  */
 @Composable
 internal fun CaregiverDayList(
