@@ -1,5 +1,7 @@
 package fi.aikapolku.app
 
+import android.os.SystemClock
+import androidx.compose.ui.test.*
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import fi.aikapolku.app.data.*
@@ -19,9 +21,57 @@ class PilottiKuvatDeviceTest : UiDeviceTest() {
     private val dir = "/sdcard/Pictures/AikaPolku-pilotti"
     private val names = listOf("Aino", "Eero", "Liisa", "Mikko", "Sari", "Oskari", "Emma", "Juhani", "Veera", "Kalle")
 
-    private fun shot(name: String) {
-        compose.waitForIdle()
-        Thread.sleep(800)
+    // Real time: Compose idle does not guarantee that Android's window/rotation
+    // animation or the system notification shade has finished.
+    private val settleMs = 2_500L
+
+    private fun appHasFocus(): Boolean {
+        val focus = shell("dumpsys window").lineSequence()
+            .filter { it.contains("mCurrentFocus=") }
+            .toList()
+        return focus.any { it.contains("${ctx.packageName}/") }
+    }
+
+    private fun settleForScreenshot() {
+        shell("cmd statusbar collapse")
+        val deadline = SystemClock.elapsedRealtime() + 15_000L
+        while (true) {
+            if (appHasFocus()) {
+                compose.waitForIdle()
+                Thread.sleep(settleMs)
+                compose.waitForIdle()
+                if (appHasFocus()) return
+            }
+            check(SystemClock.elapsedRealtime() < deadline) {
+                "AikaPolku ei saanut näytön fokusta kuvausta varten"
+            }
+            Thread.sleep(300)
+        }
+    }
+
+    private fun visibleText(text: String): Boolean = runCatching {
+        val matcher = hasText(text, substring = true, ignoreCase = true)
+        val matches = nodes(matcher)
+        matches.fetchSemanticsNodes().indices.any { index ->
+            runCatching { matches[index].assertIsDisplayed(); true }.getOrDefault(false)
+        }
+    }.getOrDefault(false)
+
+    // The caregiver's timeline may open at the beginning of the day. Scroll
+    // to the actual changed event instead of capturing an unrelated morning row.
+    private fun revealEvent(text: String) {
+        settleForScreenshot()
+        repeat(12) {
+            if (visibleText(text)) return
+            compose.onRoot().performTouchInput { swipeUp(durationMillis = 550) }
+            compose.waitForIdle()
+            Thread.sleep(350)
+        }
+        check(visibleText(text)) { "Kuvattava tapahtuma ei tullut näkyviin: $text" }
+    }
+
+    private fun shot(name: String, expectedText: String? = null) {
+        settleForScreenshot()
         val path = "$dir/$name.png"
         shell("mkdir -p $dir")
         // UiAutomation executes a single command; shell operators such as && are not portable.
@@ -29,15 +79,22 @@ class PilottiKuvatDeviceTest : UiDeviceTest() {
         shell("rm -f $path")
         var detail = ""
         repeat(3) { attempt ->
+            if (attempt > 0) settleForScreenshot()
+            if (expectedText != null) {
+                check(visibleText(expectedText)) {
+                    "Kuvan $name odotettu sisältö ei näy: $expectedText"
+                }
+            }
+            shell("rm -f $path")
             val capture = shell("screencap -p $path")
             val size = shell("stat -c %s $path").trim()
             val bytes = size.toLongOrNull() ?: 0L
-            if (bytes > 8L) {
+            if (bytes > 8L && appHasFocus()) {
                 android.util.Log.i("AikaPolkuPilotti", "$name: $bytes bytes")
                 return
             }
             detail = "yritys ${attempt + 1}, screencap=$capture, stat=$size"
-            Thread.sleep(500)
+            Thread.sleep(1_000)
         }
         error("Kuvan tallennus epäonnistui: $name; $detail; ${shell("ls -ld $dir")}")
     }
@@ -134,8 +191,20 @@ class PilottiKuvatDeviceTest : UiDeviceTest() {
         for ((key, name) in listOf("cancel" to "Aino", "doctor" to "Eero", "replace" to "Liisa",
             "move" to "Emma", "leave" to "Veera")) {
             ProfileStore.switchTo(ctx, ids.getValue(name))
-            launch(caregiver = false, landscape = false) { shot("$key-asukas") }
-            launch(caregiver = true, landscape = tablet) { shot("$key-ohjaaja") }
+            // Use the same native orientation for both roles on tablets.
+            // Avoid capturing a partially rotated portrait window.
+            launch(caregiver = false, landscape = tablet) {
+                shot("$key-asukas", if (key == "cancel") "Oma ulkoilu" else null)
+            }
+            launch(caregiver = true, landscape = tablet) {
+                val target = when (key) {
+                    "cancel" -> "Oma ulkoilu"
+                    "replace" -> "Lukeminen"
+                    else -> null
+                }
+                if (target != null) revealEvent(target)
+                shot("$key-ohjaaja", target)
+            }
         }
         ProfileStore.switchTo(ctx, people.first())
         launch(caregiver = true, landscape = tablet) {
