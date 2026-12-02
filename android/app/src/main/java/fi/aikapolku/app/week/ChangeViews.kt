@@ -100,6 +100,8 @@ internal fun changeSummary(change: EventChange, original: ResolvedEvent, effecti
             if (change.showOriginal) stringResource(R.string.change_summary_replace, original.title, effective.title)
             else stringResource(R.string.change_summary_replace_short, effective.title)
         ChangeType.MOVE -> stringResource(R.string.change_summary_move, effective.title, effective.event.time.replace(':', '.'))
+        ChangeType.ADD -> stringResource(R.string.change_summary_add, effective.title, effective.event.time.replace(':', '.'))
+        ChangeType.END -> stringResource(R.string.change_summary_end, effective.title, effective.event.until.replace(':', '.'))
     }
 
 @Composable
@@ -356,6 +358,36 @@ private fun ChangeView(
                     )
                 }
             }
+            ChangeType.ADD -> {
+                ImageWithName(effective, px(150), crossed = false)
+                Text(stringResource(R.string.change_added_text), fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = AppColors.Change)
+                Text(
+                    stringResource(R.string.change_time_now, effective.event.time.replace(':', '.')),
+                    fontSize = 30.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = AppColors.Ink
+                )
+            }
+            ChangeType.END -> {
+                ImageWithName(effective, px(150), crossed = false)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    if (showOriginal && original.event.until.isNotBlank()) {
+                        Text(
+                            stringResource(R.string.change_time_now, original.event.until.replace(':', '.')),
+                            fontSize = 20.sp,
+                            color = AppColors.Muted,
+                            textDecoration = TextDecoration.LineThrough
+                        )
+                        Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null, tint = AppColors.Change, modifier = Modifier.size(28.dp))
+                    }
+                    Text(
+                        stringResource(R.string.change_until_now, effective.event.until.replace(':', '.')),
+                        fontSize = 30.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = AppColors.Ink
+                    )
+                }
+            }
         }
 
         if (reason.isNotBlank()) {
@@ -435,6 +467,8 @@ private fun changeSpeech(change: EventChange, original: ResolvedEvent, effective
             if (change.showOriginal) stringResource(R.string.change_speech_replace, from, if (change.isStep) change.cardName else effective.title)
             else stringResource(R.string.change_speech_replace_short, if (change.isStep) change.cardName else effective.title)
         ChangeType.MOVE -> stringResource(R.string.change_speech_move, effective.title, effective.event.time.replace(':', '.'))
+        ChangeType.ADD -> stringResource(R.string.change_speech_add, effective.title, effective.event.time.replace(':', '.'))
+        ChangeType.END -> stringResource(R.string.change_speech_end, effective.title, effective.event.until.replace(':', '.'))
     }
     val same = unchanged.takeIf { it.isNotEmpty() }?.let { list ->
         stringResource(R.string.change_speech_unchanged, list.joinToString(", ") { it.title + " " + it.event.time.replace(':', '.') })

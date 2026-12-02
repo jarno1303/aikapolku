@@ -96,6 +96,13 @@ class KaksiLaitettaAsukasDeviceTest {
 
     /** Onko Wi-Fi-yhteys (myös silloin, kun oletusverkko on mobiilidata). */
     @Suppress("DEPRECATION")
+    /**
+     * Wi-Fin päälle/pois-tila puhelimen omasta ilmoituksesta. Verkkoluettelo ei käy tähän:
+     * OnePlus pitää Wi-Fi-tyyppisen verkon (esim. jakoyhteys) näkyvissä sammutuksen jälkeen (1.12.).
+     */
+    private fun wifiEnabled(): Boolean =
+        ctx.applicationContext.getSystemService(android.net.wifi.WifiManager::class.java)?.isWifiEnabled ?: false
+
     private fun onWifi(): Boolean {
         val cm = ctx.getSystemService(ConnectivityManager::class.java)
         return cm.allNetworks.any { cm.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true }
@@ -170,6 +177,23 @@ class KaksiLaitettaAsukasDeviceTest {
             afterProgram >= 1 && WeekStore(app).load().events.any { it.cardName == CHANGED_NAME },
             "purettu $afterProgram"
         )
+        val local = ProfileStore.currentId(app)
+        val day = java.time.LocalDate.now()
+        val source = fi.aikapolku.app.data.ClientWeek.load(app, local)
+        val changes = fi.aikapolku.app.data.ChangeStore(app, local).load()
+        val rows = fi.aikapolku.app.data.DayChanges.entries(source.eventsFor(day), source.withGroupChanges(changes), day, null)
+        r.check("4 kertakohta siirtyi", rows.any { it.event.cardName == "Kertameno KAKSI" && it.event.time == "12:00" })
+        r.check("4 oma päivämuutos siirtyi", rows.any { it.event.id == KaksiLaitetta.AINO_EVENT && it.event.time == "11:00" })
+        val future = day.plusDays(21)
+        val futureRows = fi.aikapolku.app.data.DayChanges.entries(source.eventsFor(future), source.withGroupChanges(changes), future, null)
+        r.check("4 neljännen viikon kertakohta siirtyi vain oikealle päivälle",
+            futureRows.any { it.event.cardName == "Tuleva KAKSI" && it.event.time == "14:00" } &&
+            rows.none { it.event.cardName == "Tuleva KAKSI" } &&
+            source.eventsFor(future.plusDays(1)).none { it.cardName == "Tuleva KAKSI" })
+        val times = fi.aikapolku.app.data.GroupStore(app).load().flatMap { it.eventTimes }
+        r.check("4 oma viikoittainen aikapoikkeus siirtyi", times.any { it.memberId == local && it.time == "06:45" })
+        r.check("4 toisen aikapoikkeus ja kertakohta eivät vuoda", times.none { it.memberId != local || it.time == "09:45" } &&
+            !prefsText(app).contains("SALAINEN-KERTAMENO-EERO"))
         r.check("5 uusi kuva siirtyi (yhteensä 2)", newFiles(syncDir, before) == 2, "uusia tiedostoja ${newFiles(syncDir, before)}")
         runBlocking { PlaceSync.syncNow(app) }
 
@@ -179,7 +203,7 @@ class KaksiLaitettaAsukasDeviceTest {
 
         // --- 7. Wi-Fi pois ja takaisin ---
         wifi(false)
-        r.check("7 Wi-Fi pois", waitUntil(30_000L, 1_000L) { !onWifi() })
+        r.check("7 Wi-Fi pois", waitUntil(30_000L, 1_000L) { !wifiEnabled() })
         val offline = runCatching { runBlocking { PlaceSync.syncNow(app) } }
         r.check("7 haku ilman Wi-Fiä ei kaadu eikä tuo mitään", offline.isSuccess && offline.getOrNull() == 0)
         val queued = runBlocking { ClientMessages.send(app, "help", MESSAGE_2) }

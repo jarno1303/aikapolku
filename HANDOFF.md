@@ -1,13 +1,34 @@
-# HANDOFF – AikaPolku (päivitetty 30.11.2026)
+# HANDOFF – AikaPolku (päivitetty 1.12.2026)
 
 Lue tämä ensin. Sitten `docs/TUTKIELMA_OPTIMAALINEN_SOVELLUS.md` (v1.8), `docs/YKSIKKOMALLI_SUUNNITELMA.md`, `docs/PAIKAN_LAITE_SUUNNITELMA.md` ja `docs/TIETOSUOJA_PUUTELISTA.md` (päälähde: periaatteet, tunnisteet A1–C7, G1–G6, X1–X4, Päätökset-loki).
+
+## Missä ollaan (1.12.2026 illalla)
+
+- **Uusin haara: `claude/aikapolku-kertakohdat-2026-12-01`** (4c8546b, suunnittelutila-haaran päällä). Tarkistus OK
+  (c12088f: kaikki yksikkötestit läpi; 4c8546b:n tarkastajan korjaukset odottavat käännöstä).
+  - **Kertakohdat:** Tee muutos → "+ Lisää kohta tälle päivälle" (ChangeType.ADD, tapahtuma `lisays-<id>`) ja kestävälle
+    kohdalle "Päättyy aiemmin" (ChangeType.END, `EventChange.until`; ratkaisee sijainnin, näkyy aina heti).
+    Uudet kortit Taksi ja Lääkäri (Lääkäri = terveys, widget yksityisenä). Testit: KertakohdatTest, ChangeFlowUiTest.
+  - **Avoin:** asukkaan omat päivämuutokset (myös kertakohdat) eivät kulje paikan laitteelta asukkaan puhelimeen
+    (ResidentPackage siirtää yksikön/ryhmien muutokset). Korjattava ennen pilottia.
+  - **Esittelyviikko tablettiin:** `tarkistukset\esittely-viikko.ps1 -branch <haara>` (Villa Esimerkki, Aino, Eero, Liisa;
+    Eeron lääkäripäivä). Palautus: `esittely-viikko.ps1 -palauta`. Ei vielä ajettu onnistuneesti.
+- **Kahden laitteen siirtotesti OK 1.12.** (alla, kohta A5). Yhden kaapelin tapa: `yhdista-tabletti.ps1`.
+- **Seuraava aihe (uusi istunto, Opus High): Autismisäätiön pilottiesityksen päivitys.** Sovittu tähän mennessä:
+  - Uusi kuva-ajo: yksikkö + 2 alayksikköä × 5 kuvitteellista asukasta, yhteiset ateriat, päivätoiminta ja paja, omia kohtia,
+    kuukauden ajalle muutoksia (peruttu, korvattu, kertakohta lääkäri + taksit, aiemmin päättyvä päivätoiminta, loma).
+    Jokaisesta tilanteesta asiakkaan ja ohjaajan näkymä.
+  - PowerPoint-skripti (pohjana `tools/materiaalit/esitys.js`) ja puhujan muistiinpanot.
+  - Tietoturvaosio omina dioinaan, arvio koodista (pohjana `docs/TIETOSUOJA_PUUTELISTA.md`).
+  - Rajoitus kerrottava: päivän muutoksen voi tehdä sovelluksessa vain tälle päivälle tai huomiselle.
+  - Avoin kysymys seuraavaksi: näytetäänkö avoimet tietoturvapuutteet esityksessä vai erillisessä liitteessä.
 
 ## Rooli ja työtapa
 
 - Claude toimii autismin kirjon, toiminnanohjauksen ja UX:n asiantuntijana: kriittinen, näyttöön perustuva, ei kehittäjää miellyttävä.
 - Suomeksi, selkeää yleiskieltä. Yksi kysymys kerrallaan.
 - Sovitaan ensin, sitten tehdään. Kerro malli ja taso ennen työtä (Opus Medium keskusteluun, Opus High rakenteeseen ja käyttöliittymään).
-- Varmuuskopiohaara ennen muutoksia: `varmuus/ennen-<kuvaus>-<vvvvkkpp>`, pushattuna.
+- Varmuuskopiohaara ennen muutoksia: `varmuus/ennen-<kuvaus>-<vvvvkkpp>`, pushattuna (1.12. tehtiin myös `backup/`-nimillä; samat kopiot `varmuus/`-nimillä).
 - Skripti tekee asetusvaiheet, ei JarnoL käsin.
 - Iso koodimuutos: erillinen tarkastaja-agentti käy muutoksen läpi ennen käännöstä.
 
@@ -33,6 +54,8 @@ Kaikki työ on yhdessä ketjussa; uusin haara sisältää kaikki aiemmat (muutos
 
 | Haara | Sisältö | Tila |
 |---|---|---|
+| `claude/aikapolku-suunnittelutila-2026-11-30` | **Uusin.** Mainista: suunnittelutila (usean asukkaan viikko, nimetyt joukot, vaikutus ennen tallennusta), SuunnittelutilaDeviceTest | Täysi tarkistus OK 30.11. (6b74cab: 546 testiä, lint 0). Puhelintesti OK (a7dc97b, 31 s). Tabletilla ajamatta |
+| `varmuus/ennen-suunnittelutila-20261130` | Pysyvä varmuuskopio (3106db8), zip PC:n `varmuuskopiot/` | – |
 | `main` | **30.11.2026 yhdistetty** vaakatilahaaraan saakka (24f5f8e, pikakelaus). Täysi tarkistus OK 30.11. (e665573): 537 yksikkötestiä, lint 0 virhettä, puhelintestit 15/15 (OnePlus 12R, 818 s) | Kamera ja HANDOFFin käsin tehtävät listat kuittaamatta |
 | `varmuus/main-ennen-yhdistamista-20261130` | Pysyvä varmuuskopio mainista ennen yhdistämistä (6e44e22) | – |
 | `claude/aikapolku-vaakatila-2026-11-30` | **Uusin.** + vaakatila: ohjaajan rooli sivun yläpalkkiin (matala ruutu), asukaskierroksen tarjous ja yksikön poisto koko näytön ikkunana (`AdaptiveAlertDialog`, näppäimistön kanssa yksi rivi) | Täysi tarkistus OK 30.11. (88fe201: 537 testiä, lint 0). Puhelintestit OK (444b51c, 3/3: poisto, asukaskierros, vaakatilan kuvat ja ruudun rajat) |
@@ -110,6 +133,10 @@ Valmistelu: ohjatulla aloituksella yksikkö "Poistotesti", alayksiköt A ja B, a
 11. Vaakatila: kysymykset luettavia ja painikkeet sormen kokoisia.
 
 ### Kahden laitteen siirtotesti (A5)
+
+**Ajettu 1.12. (e804e18): OK, 0 virhettä** (`tarkistukset\20261201-1929`), tabletti TB336ZU langattomasti + OnePlus CPH2609 kaapelilla.
+Kun PC:hen saa vain yhden kaapelin: `tarkistukset\yhdista-tabletti.ps1 -branch <haara>` (tabletti kaapelilla → langaton adb,
+kaapeli puhelimeen, testi käynnistyy). Tabletti on langaton, koska testi katkaisee puhelimen Wi-Fin (kohta 7).
 
 **Automaattinen (24.11.2026):** molemmat laitteet USB:llä samassa Wi-Fissä, sitten
 `aja-aikapolku.ps1 -branch <haara> -kaksiLaitetta`. Kääntää sovelluksen ja testipaketin, tunnistaa tabletin paikan laitteeksi (tai `-paikka <sarjanumero>`), ajaa `KaksiLaitettaPaikkaDeviceTest`- ja `KaksiLaitettaAsukasDeviceTest`-testit yhtä aikaa ja kerää tulokset: `tarkistukset\<aika>\kaksi-laitetta.txt` (yhteenveto ja kohdat), `paikka-kohdat.txt`, `asukas-kohdat.txt`, logcatit. Laitteiden omat tiedot otetaan talteen ja palautetaan. Kattaa alla olevat kohdat 1–9 (ei näytön ulkoasua). JarnoL:n laitteet: tabletti BRP-NX1M (paikan laite), OnePlus 12R CPH2609 (asukkaan puhelin). Testit ohitetaan tavallisessa laitetestiajossa (vaativat `-e kaksi true`). Testin jälkeen paikan laitteen oma vastaanotto ja puhelimen haku käynnistyvät, kun sovellus avataan.

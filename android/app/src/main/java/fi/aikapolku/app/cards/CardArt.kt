@@ -51,7 +51,10 @@ internal object CardArt {
         Template("break", "Tauko", R.string.card_break, DayTime.ANYTIME, R.drawable.ap_card_break),
         Template("waiting", "Odota", R.string.card_waiting, DayTime.ANYTIME, R.drawable.ap_card_waiting),
         Template("rest", "Lepo", R.string.card_rest, DayTime.ANYTIME, R.drawable.ap_card_rest),
-        Template("free_time", "Vapaa-aika", R.string.card_free_time, DayTime.ANYTIME, R.drawable.ap_card_free_time)
+        Template("free_time", "Vapaa-aika", R.string.card_free_time, DayTime.ANYTIME, R.drawable.ap_card_free_time),
+        // Kertakäynnit (1.12.2026): esim. lääkäri ja taksikyyti yhdelle päivälle.
+        Template("taxi", "Taksi", R.string.card_taxi, DayTime.ANYTIME, R.drawable.ap_card_taxi),
+        Template("doctor", "Lääkäri", R.string.card_doctor, DayTime.ANYTIME, R.drawable.ap_card_doctor)
     )
 
     private val legacyAliases = mapOf(

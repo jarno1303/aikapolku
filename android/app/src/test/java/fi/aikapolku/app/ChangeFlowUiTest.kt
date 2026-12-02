@@ -121,6 +121,31 @@ class ChangeFlowUiTest {
     }
 
     @Test
+    fun `kertakohta lisataan vain talle paivalle ja paivan rivi nayttaa sen`() {
+        var done = false
+        compose.setContent {
+            AsCaregiver(open = true) {
+                QuickChangeScreen(initialDayOffset = 0, initialEventId = null) { done = true }
+            }
+        }
+        compose.onNodeWithText("+  " + t(R.string.change_type_add)).performScrollTo().performClick()
+        // Oletusaika 12.00 → Seuraava → Lääkäri-kortti → Tallenna.
+        compose.onNodeWithText(t(R.string.quick_next)).performScrollTo().performClick()
+        compose.onNodeWithText(t(R.string.card_doctor)).performScrollTo().performClick()
+        compose.onNodeWithText(t(R.string.quick_save)).performScrollTo().performClick()
+        assertTrue(done)
+        val change = ChangeStore(context).load().single()
+        assertEquals(ChangeType.ADD, change.type)
+        assertEquals("12:00", change.time)
+        assertEquals(t(R.string.card_doctor), change.cardName)
+        assertEquals(DayChanges.addedEventId(change.id), change.eventId)
+        // Asukkaan päivässä tänään, ei viikon päästä.
+        val day = fi.aikapolku.app.data.ClientWeek.load(context)
+        assertTrue(day.eventsFor(today).any { it.id == change.eventId })
+        assertTrue(day.eventsFor(today.plusDays(7)).none { it.id == change.eventId })
+    }
+
+    @Test
     fun `pikamuutos korvaa kortin kolmella napautuksella`() {
         var done = false
         compose.setContent {
@@ -186,6 +211,39 @@ class ChangeFlowUiTest {
         val change = ChangeStore(context).load().single()
         assertEquals(today.plusDays(1), change.date)
         assertEquals("ulkoilu-${today.plusDays(1).dayOfWeek.value}", change.eventId)
+    }
+
+    @Test
+    fun `neljannen viikon pikamuutos koskee vain valittua paivamaaraa`() {
+        val future = today.plusDays(21)
+        val eventId = "ulkoilu-${future.dayOfWeek.value}"
+        var done = false
+        compose.setContent {
+            AsCaregiver(open = true) {
+                QuickChangeScreen(initialDayOffset = 0, initialEventId = null) { done = true }
+            }
+        }
+        compose.onNodeWithText(t(R.string.quick_pick_date,
+            today.format(java.time.format.DateTimeFormatter.ofPattern("d.M.yyyy")))).performScrollTo().performClick()
+        compose.runOnIdle {
+            val picker = org.robolectric.shadows.ShadowDialog.getLatestDialog() as android.app.DatePickerDialog
+            picker.datePicker.updateDate(future.year, future.monthValue - 1, future.dayOfMonth)
+            picker.getButton(android.content.DialogInterface.BUTTON_POSITIVE).performClick()
+        }
+        compose.onNodeWithText(t(R.string.quick_pick_date,
+            future.format(java.time.format.DateTimeFormatter.ofPattern("d.M.yyyy")))).assertExists()
+        compose.onNodeWithText("00.00  $outdoors").performScrollTo().performClick()
+        compose.onNodeWithText(t(R.string.change_type_cancel)).performScrollTo().performClick()
+        compose.onNodeWithText(t(R.string.quick_save)).performScrollTo().performClick()
+        assertTrue(done)
+        val change = ChangeStore(context).load().single()
+        assertEquals(future, change.date)
+        assertEquals(eventId, change.eventId)
+        assertEquals(ChangeType.CANCEL, change.type)
+        val events = fi.aikapolku.app.data.ClientWeek.load(context)
+        assertTrue(DayChanges.entries(events.eventsFor(future), listOf(change), future, null).any { it.cancelled })
+        assertTrue(DayChanges.entries(events.eventsFor(today), listOf(change), today, null).none { it.cancelled })
+        assertTrue(DayChanges.entries(events.eventsFor(future.plusWeeks(1)), listOf(change), future.plusWeeks(1), null).none { it.cancelled })
     }
 
     private fun savedChange(): EventChange {

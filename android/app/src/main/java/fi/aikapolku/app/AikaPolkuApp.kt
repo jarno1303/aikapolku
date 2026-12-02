@@ -63,7 +63,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** Sovelluksen näkymät. */
-internal enum class AppPage { HOME, TIMER, FIRST_THEN, PROGRAMS, CAREGIVER, MANUAL, LAST, DONE, EVENT_CARD, DAY, CHANGE, QUICK_CHANGE, FLOW_CHANGE, GROUPS, WEEK, CHOICE, RESIDENT_ROUND }
+internal enum class AppPage { HOME, TIMER, FIRST_THEN, PROGRAMS, CAREGIVER, MANUAL, LAST, DONE, EVENT_CARD, DAY, CHANGE, QUICK_CHANGE, FLOW_CHANGE, GROUPS, WEEK, CHOICE, RESIDENT_ROUND, PLANNER }
 
 /** Sovelluksen navigointi ja Ensin–Sitten-kulun yhteinen tila. */
 @Composable
@@ -148,7 +148,7 @@ internal fun AikaPolkuApp() {
     // Asiakkaaksi vaihdettaessa ohjaajan näkymistä palataan aloitukseen.
     val isCaregiver = caregiver.isCaregiver
     LaunchedEffect(isCaregiver) {
-        if (!isCaregiver && (page == AppPage.CAREGIVER || page == AppPage.QUICK_CHANGE || page == AppPage.GROUPS || page == AppPage.WEEK || page == AppPage.RESIDENT_ROUND)) page = AppPage.HOME
+        if (!isCaregiver && (page == AppPage.CAREGIVER || page == AppPage.QUICK_CHANGE || page == AppPage.GROUPS || page == AppPage.WEEK || page == AppPage.RESIDENT_ROUND || page == AppPage.PLANNER)) page = AppPage.HOME
     }
 
     // Valinnat tallennetaan aina niiden muuttuessa.
@@ -222,6 +222,8 @@ internal fun AikaPolkuApp() {
             page = AppPage.FIRST_THEN
         } else if (page == AppPage.FLOW_CHANGE) {
             page = if (timer.inProgress) AppPage.TIMER else AppPage.FIRST_THEN
+        } else if (page == AppPage.PLANNER) {
+            page = AppPage.GROUPS
         } else {
             page = AppPage.HOME
         }
@@ -301,6 +303,7 @@ internal fun AikaPolkuApp() {
                         AppPage.GROUPS -> stringResource(R.string.groups_title)
                         AppPage.WEEK -> stringResource(R.string.home_week)
                         AppPage.RESIDENT_ROUND -> stringResource(R.string.round_title)
+                        AppPage.PLANNER -> stringResource(R.string.planner_title)
                         AppPage.HOME -> ""
                     },
                     onBack = { (backOverride.value ?: goBack)() },
@@ -326,10 +329,12 @@ internal fun AikaPolkuApp() {
                 }
                 // The programmes screen owns its scrolling and keeps action buttons visible.
                 // Ajastin ei vieri: kellotaulu saa kaiken vapaan tilan (havainto 15.11.2026).
-                .then(if (page == AppPage.PROGRAMS || page == AppPage.TIMER) Modifier else Modifier.verticalScroll(rootScroll))
+                .then(if (page == AppPage.PROGRAMS || page == AppPage.TIMER || page == AppPage.PLANNER) Modifier else Modifier.verticalScroll(rootScroll))
                 // Tabletilla sisältö keskelle enimmäisleveydellä (ei veny 1280 dp:hen).
-                .wrapContentWidth(androidx.compose.ui.Alignment.CenterHorizontally)
-                .widthIn(max = fi.aikapolku.app.ui.Adaptive.MAX_CONTENT_WIDTH)
+                // Suunnittelutila käyttää koko leveyden (kolme palaa tabletilla).
+                .then(if (page == AppPage.PLANNER) Modifier else Modifier
+                    .wrapContentWidth(androidx.compose.ui.Alignment.CenterHorizontally)
+                    .widthIn(max = fi.aikapolku.app.ui.Adaptive.MAX_CONTENT_WIDTH))
                 .padding(horizontal = 12.dp, vertical = 9.dp),
             verticalArrangement = Arrangement.spacedBy(9.dp)
         ) {
@@ -563,7 +568,12 @@ internal fun AikaPolkuApp() {
                     }
                 }
 
-                AppPage.GROUPS -> fi.aikapolku.app.week.GroupsScreen(canEdit = caregiver.allows(AppAction.EDIT_PROGRAMS))
+                AppPage.GROUPS -> fi.aikapolku.app.week.GroupsScreen(
+                    canEdit = caregiver.allows(AppAction.EDIT_PROGRAMS),
+                    onPlanner = { page = AppPage.PLANNER }
+                )
+
+                AppPage.PLANNER -> if (caregiver.allows(AppAction.EDIT_PROGRAMS)) fi.aikapolku.app.planner.PlannerScreen()
 
                 AppPage.WEEK -> {
                     val programs = remember { fi.aikapolku.app.data.ProgramStore(context.applicationContext).load() }

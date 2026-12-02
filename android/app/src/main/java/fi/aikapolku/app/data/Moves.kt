@@ -25,6 +25,9 @@ internal object Moves {
         return when (existing?.type) {
             ChangeType.CANCEL -> null
             ChangeType.REPLACE -> existing.copy(time = time)
+            // Kertakohta siirtyy itse; uusi loppuaika säilyy siirrossa.
+            ChangeType.ADD -> existing.copy(time = time)
+            ChangeType.END -> existing.copy(type = ChangeType.MOVE, time = time)
             else -> EventChange(
                 id = existing?.id ?: newId(),
                 date = date,
@@ -41,9 +44,8 @@ internal object Moves {
     data class Weekly(val own: WeekPlan, val group: Group?)
 
     /**
-     * Joka viikko tälle asiakkaalle. Oma kohta saa uuden ajan. Ryhmän kohdasta tulee
-     * asiakkaalle poikkeus (ei osallistu ryhmän aikaan) ja oma kohta uuteen aikaan samalla
-     * kortilla ja muistutuksella; ryhmän muiden asiakkaiden päivä ei muutu. [date] = päivä,
+     * Joka viikko tälle asiakkaalle. Oma kohta saa uuden ajan. Ryhmän kohdalle tallennetaan
+     * asukaskohtainen aikapoikkeus; alkuperäinen tunnus, sisältö ja muistutus säilyvät. [date] = päivä,
      * jolta siirto tehtiin (viikonpäivä ja oma A/B-viikko).
      */
     fun weekly(
@@ -56,32 +58,17 @@ internal object Moves {
         newId: () -> String
     ): Weekly? {
         if (own.event(eventId) != null) {
-            return Weekly(own.copy(events = own.events.map { if (it.id == eventId) it.copy(time = time) else it }), null)
+            val moved = WeekSchedule.retime(own.event(eventId) ?: return null, time) ?: return null
+            return Weekly(own.copy(events = own.events.map { if (it.id == eventId) moved else it }), null)
         }
         val (groupId, rawId) = GroupSchedule.parse(eventId) ?: return null
-        val group = groups.firstOrNull { it.id == groupId && memberId in it.members } ?: return null
+        val group = groups.firstOrNull { it.id == groupId && (memberId in it.members ||
+            (it.kind == GroupKind.UNIT && memberId in Units.residents(it, groups))) } ?: return null
         val raw = group.plan.event(rawId) ?: return null
-        val shown = GroupSchedule.forMember(group, memberId, raw) ?: return null
-        val weeks = when {
-            !own.alternating -> listOf(WeekSchedule.WEEK_A)
-            group.plan.alternating -> listOf(WeekSchedule.weekOf(own, date))
-            else -> listOf(WeekSchedule.WEEK_A, WeekSchedule.WEEK_B)
-        }
-        val copies = weeks.map { w ->
-            WeekEvent(
-                id = newId(),
-                day = date.dayOfWeek.value,
-                week = w,
-                time = time,
-                kind = EventKind.CARD,
-                cardName = shown.cardName,
-                cardPhoto = shown.cardPhoto,
-                notify = raw.notify,
-                notifyBefore = raw.notifyBefore,
-                ongoing = raw.ongoing
-            )
-        }
-        val skipped = Runko.withException(group, rawId, memberId, MemberException(rawId, memberId, ExceptionKind.SKIP))
-        return Weekly(own.copy(events = own.events + copies), skipped)
+        GroupSchedule.forMember(group, memberId, raw) ?: return null
+        WeekSchedule.retime(raw, time) ?: return null
+        val keep = group.eventTimes.filterNot { it.eventId == rawId && it.memberId == memberId }
+        val override = if (raw.time == time) emptyList() else listOf(MemberEventTime(rawId, memberId, time))
+        return Weekly(own, group.copy(eventTimes = keep + override))
     }
 }

@@ -42,7 +42,8 @@ internal fun MoveDialog(
     clientName: String,
     isGroup: Boolean,
     onToday: ((String) -> Unit)?,
-    onWeekly: (String) -> Unit,
+    /** null = vain tälle päivälle (esim. kertakohta). */
+    onWeekly: ((String) -> Unit)?,
     onDismiss: () -> Unit,
     /** Ryhmän koko päivä: omat selitystekstit (muuten asiakasta koskevat). */
     todayInfo: String? = null,
@@ -87,16 +88,18 @@ internal fun MoveDialog(
                     PrimaryButton(stringResource(R.string.move_today), { onToday(time) })
                     Text(todayInfo ?: stringResource(R.string.move_today_info, clientName), fontSize = 13.sp, color = AppColors.Muted)
                 }
-                if (onToday != null) {
-                    SecondaryButton(stringResource(R.string.move_weekly), { onWeekly(time) }, modifier = Modifier.fillMaxWidth())
-                } else {
-                    PrimaryButton(stringResource(R.string.move_weekly), { onWeekly(time) })
+                if (onWeekly != null) {
+                    if (onToday != null) {
+                        SecondaryButton(stringResource(R.string.move_weekly), { onWeekly(time) }, modifier = Modifier.fillMaxWidth())
+                    } else {
+                        PrimaryButton(stringResource(R.string.move_weekly), { onWeekly(time) })
+                    }
+                    Text(
+                        weeklyInfo ?: stringResource(if (isGroup) R.string.move_weekly_group_info else R.string.move_weekly_info, clientName),
+                        fontSize = 13.sp,
+                        color = AppColors.Muted
+                    )
                 }
-                Text(
-                    weeklyInfo ?: stringResource(if (isGroup) R.string.move_weekly_group_info else R.string.move_weekly_info, clientName),
-                    fontSize = 13.sp,
-                    color = AppColors.Muted
-                )
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } }

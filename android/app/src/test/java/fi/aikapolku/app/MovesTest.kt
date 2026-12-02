@@ -64,11 +64,13 @@ class MovesTest {
     }
 
     @Test
-    fun `joka viikko ryhman kohdasta tulee poikkeus ja oma kohta vain talle asiakkaalle`() {
+    fun `joka viikko ryhman kohtaan tulee vain talle asiakkaalle aikapoikkeus`() {
         val result = Moves.weekly(WeekPlan(), listOf(group), "mikko", "grp:tammi:lahto", monday, "13:00", newId)!!
         val g = result.group!!
-        assertEquals(listOf(ExceptionKind.SKIP), g.exceptions.filter { it.memberId == "mikko" }.map { it.kind })
-        val mine = result.own.events.single()
+        assertTrue(g.exceptions.isEmpty())
+        assertTrue(result.own.events.isEmpty())
+        val mine = ClientDay(result.own, listOf(g), "mikko").eventsFor(monday).single()
+        assertEquals("grp:tammi:lahto", mine.id)
         assertEquals("13:00", mine.time)
         assertEquals("Lähtö", mine.cardName)
         assertTrue(mine.notify)
@@ -84,6 +86,9 @@ class MovesTest {
     fun `vuoroviikoilla oma kohta tulee molemmille viikoille`() {
         val own = WeekPlan(alternating = true, anchorMonday = monday.toEpochDay())
         val result = Moves.weekly(own, listOf(group), "mikko", "grp:tammi:lahto", monday, "13:00", newId)!!
-        assertEquals(setOf(0, 1), result.own.events.map { it.week }.toSet())
+        assertTrue(result.own.events.isEmpty())
+        val g = result.group!!
+        assertEquals("13:00", ClientDay(result.own, listOf(g), "mikko").eventsFor(monday).single().time)
+        assertEquals("13:00", ClientDay(result.own, listOf(g), "mikko").eventsFor(monday.plusWeeks(1)).single().time)
     }
 }
