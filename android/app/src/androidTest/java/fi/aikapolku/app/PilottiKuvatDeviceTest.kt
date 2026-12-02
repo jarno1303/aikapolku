@@ -111,12 +111,114 @@ class PilottiKuvatDeviceTest : UiDeviceTest() {
             personalChanges = { ChangeStore(ctx, it).load() },
             days = { ClientWeek.load(ctx, it) })
 
+    /** Scroll to a specific text before capturing. Text fields are matched by their entered value. */
+    private fun showWizardText(text: String) {
+        val matcher = hasText(text, substring = false)
+        waitFor(matcher)
+        val node = nodes(matcher).onFirst()
+        runCatching { node.performScrollTo() }
+        compose.waitForIdle()
+    }
+
+    /** Exercise the real eight-step setup wizard, not just a programmatically seeded unit.
+     * Save it and verify membership before preparing the separate scenario data.
+     */
+    private fun setupWizard(tablet: Boolean): Map<String, String> {
+        val unit = "Villa Koivuranta (demo)"
+        val next = t(R.string.wizard_next)
+        launch(caregiver = true, landscape = tablet) {
+            click(t(R.string.groups_title))
+            showWizardText(t(R.string.wizard_open))
+            shot("perusta-01-aloitus", t(R.string.wizard_open))
+            click(t(R.string.wizard_open))
+            waitText(t(R.string.wizard_unit_title))
+            type(unit, 0)
+            repeat(2) { click(t(R.string.wizard_add_sub_unit)) }
+            type("Koivu", 1)
+            type("Mänty", 2)
+            showWizardText(unit)
+            shot("perusta-02-yksikko", unit)
+            click(next)
+            waitText(t(R.string.wizard_residents_title))
+            repeat(5) { click(t(R.string.wizard_add_resident), index = 0) }
+            names.take(5).forEachIndexed { i, name -> type(name, i) }
+            showWizardText(names.first())
+            shot("perusta-03-koivu", names.first())
+            repeat(5) { click(t(R.string.wizard_add_resident), index = 1) }
+            names.drop(5).forEachIndexed { i, name -> type(name, i + 5) }
+            showWizardText(names[5])
+            shot("perusta-04-manty", names[5])
+            click(next)
+            waitText(t(R.string.wizard_meals_title))
+            val whole = t(R.string.wizard_round_unit, unit)
+            showWizardText(whole)
+            shot("perusta-05-yhteiset", whole)
+            click("+ Koivu")
+            val different = t(R.string.wizard_item_different_time, t(R.string.card_breakfast))
+            showWizardText(different)
+            // Show the actual option for creating a separate subunit schedule.
+            // Do not change the default time in this screenshot: the scale test checks
+            // different times, and the later demo is intentionally a separate fixture.
+            shot("perusta-06-alayksikon-ajat", different)
+            click(next)
+            waitText(t(R.string.wizard_activities_title))
+            click("+ " + t(R.string.wizard_day_activity))
+            listOf("Aino", "Eero", "Oskari", "Emma").forEach { click(it) }
+            showWizardText("Aino")
+            shot("perusta-07-paivatoiminta", "Aino")
+            click("+ " + t(R.string.wizard_workshop))
+            names.filterNot { it in listOf("Aino", "Eero", "Oskari", "Emma") }.forEach { click(it, index = 1) }
+            // Show the selected participants for the second activity.
+            val participant = nodes(hasText("Liisa") and hasClickAction())[1]
+            participant.performScrollTo()
+            shot("perusta-08-tyopaja", "Liisa")
+            click(next)
+            waitText(t(R.string.wizard_support_title))
+            click(t(R.string.wizard_sees_now), index = 0)
+            showWizardText("Aino")
+            shot("perusta-09-tuki", "Aino")
+            click(next)
+            waitText(t(R.string.wizard_common_title))
+            click(next)
+            waitText(t(R.string.wizard_routines_title))
+            click(next)
+            waitText(t(R.string.wizard_preview_title))
+            showWizardText(t(R.string.wizard_preview_title))
+            shot("perusta-10-esikatselu", t(R.string.wizard_preview_title))
+            click(t(R.string.wizard_save))
+        }
+        val created = ProfileStore.list(ctx).filter { it.name in names }.associate { it.name to it.id }
+        assertEquals(names.toSet(), created.keys)
+        val groups = GroupStore(ctx).load()
+        val root = groups.single { it.name == unit && it.parentId.isBlank() }
+        val children = Units.children(root, groups)
+        assertEquals(setOf("Koivu", "Mänty"), children.map { it.name }.toSet())
+        assertEquals(names.take(5).map(created::getValue).toSet(), children.single { it.name == "Koivu" }.members.toSet())
+        assertEquals(names.drop(5).map(created::getValue).toSet(), children.single { it.name == "Mänty" }.members.toSet())
+        assertEquals(created.values.toSet(), Units.residents(root, groups).toSet())
+        assertEquals(listOf("Aino", "Eero", "Oskari", "Emma").map(created::getValue).toSet(),
+            groups.single { it.name == t(R.string.wizard_day_activity) }.members.toSet())
+        assertEquals(names.filterNot { it in listOf("Aino", "Eero", "Oskari", "Emma") }.map(created::getValue).toSet(),
+            groups.single { it.name == t(R.string.wizard_workshop) }.members.toSet())
+        ProfileStore.switchTo(ctx, created.getValue(names.first()))
+        ProfileStore.list(ctx).filter { it.name.isBlank() }.forEach { ProfileStore.delete(ctx, it.id) }
+        launch(caregiver = true, landscape = tablet) {
+            click(t(R.string.groups_title))
+            showWizardText(unit)
+            shot("perusta-11-valmis", unit)
+        }
+        return created
+    }
+
     @Test fun pilotti_kuvat() {
         assumeTrue("Vain erillisessä kuva-ajossa", InstrumentationRegistry.getArguments().getString("pilotti") == "true")
         // Only this test-owned screenshot directory; avoid shell wildcard expansion.
         shell("rm -rf $dir")
         shell("mkdir -p $dir")
-        val ids = profiles(*names.toTypedArray())
+        val tablet = ctx.resources.configuration.smallestScreenWidthDp >= 600
+        val ids = setupWizard(tablet)
+        // The saved wizard unit was verified above. Replace only this isolated test fixture
+        // with the richer four-week scenario used by the remaining screenshots.
         val people = names.map { ids.getValue(it) }
         val today = LocalDate.now()
         val monday = Planner.mondayOf(today)
@@ -192,7 +294,6 @@ class PilottiKuvatDeviceTest : UiDeviceTest() {
             assertEquals(week == 0, eero.eventsFor(date).any { it.cardName == "Lääkärikäynti" })
             assertEquals(week == 0 || week == 3, ClientWeek.load(ctx, people[8]).eventsFor(date).any { it.id.startsWith(Leave.PREFIX) })
         }
-        val tablet = ctx.resources.configuration.smallestScreenWidthDp >= 600
         for ((key, name) in listOf("cancel" to "Aino", "doctor" to "Eero", "replace" to "Liisa",
             "move" to "Emma", "leave" to "Veera")) {
             ProfileStore.switchTo(ctx, ids.getValue(name))
