@@ -155,11 +155,27 @@ class PilottiKuvatDeviceTest : UiDeviceTest() {
             shot("perusta-05-yhteiset", whole)
             click("+ Koivu")
             val different = t(R.string.wizard_item_different_time, t(R.string.card_breakfast))
-            showWizardText(different)
-            // Show the actual option for creating a separate subunit schedule.
-            // Do not change the default time in this screenshot: the scale test checks
-            // different times, and the later demo is intentionally a separate fixture.
-            shot("perusta-06-alayksikon-ajat", different)
+            click(different)
+            // Native time picker: set its hour/minute controls through Espresso.
+            val original = t(R.string.wizard_weekdays, "08.00")
+            val target = t(R.string.wizard_weekdays, "07.30")
+            click(original, index = 1)
+            androidx.test.espresso.Espresso.onView(
+                androidx.test.espresso.matcher.ViewMatchers.isAssignableFrom(android.widget.TimePicker::class.java)
+            ).perform(object : androidx.test.espresso.ViewAction {
+                override fun getConstraints(): org.hamcrest.Matcher<android.view.View> =
+                    androidx.test.espresso.matcher.ViewMatchers.isAssignableFrom(android.widget.TimePicker::class.java)
+                override fun getDescription() = "Set Koivu breakfast to 07:30"
+                override fun perform(controller: androidx.test.espresso.UiController, view: android.view.View) {
+                    (view as android.widget.TimePicker).apply { hour = 7; minute = 30 }
+                    controller.loopMainThreadUntilIdle()
+                }
+            })
+            androidx.test.espresso.Espresso.onView(
+                androidx.test.espresso.matcher.ViewMatchers.withId(android.R.id.button1)
+            ).perform(androidx.test.espresso.action.ViewActions.click())
+            showWizardText(target)
+            shot("perusta-06-alayksikon-ajat", target)
             click(next)
             waitText(t(R.string.wizard_activities_title))
             click("+ " + t(R.string.wizard_day_activity))
@@ -186,6 +202,8 @@ class PilottiKuvatDeviceTest : UiDeviceTest() {
             showWizardText(t(R.string.wizard_preview_title))
             shot("perusta-10-esikatselu", t(R.string.wizard_preview_title))
             click(t(R.string.wizard_save))
+            waitText(t(R.string.round_offer_text))
+            click(t(R.string.round_later))
         }
         val created = ProfileStore.list(ctx).filter { it.name in names }.associate { it.name to it.id }
         assertEquals(names.toSet(), created.keys)
@@ -196,6 +214,8 @@ class PilottiKuvatDeviceTest : UiDeviceTest() {
         assertEquals(names.take(5).map(created::getValue).toSet(), children.single { it.name == "Koivu" }.members.toSet())
         assertEquals(names.drop(5).map(created::getValue).toSet(), children.single { it.name == "Mänty" }.members.toSet())
         assertEquals(created.values.toSet(), Units.residents(root, groups).toSet())
+        assertEquals("07:30", children.single { it.name == "Koivu" }.plan.events.single { it.cardPhoto == "builtin:breakfast" && it.day == 1 }.time)
+        assertEquals("08:00", children.single { it.name == "Mänty" }.plan.events.single { it.cardPhoto == "builtin:breakfast" && it.day == 1 }.time)
         assertEquals(listOf("Aino", "Eero", "Oskari", "Emma").map(created::getValue).toSet(),
             groups.single { it.name == t(R.string.wizard_day_activity) }.members.toSet())
         assertEquals(names.filterNot { it in listOf("Aino", "Eero", "Oskari", "Emma") }.map(created::getValue).toSet(),
