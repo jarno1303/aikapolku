@@ -213,6 +213,32 @@ class ChangeFlowUiTest {
         assertEquals("ulkoilu-${today.plusDays(1).dayOfWeek.value}", change.eventId)
     }
 
+    @Test
+    fun `neljannen viikon pikamuutos koskee vain valittua paivamaaraa`() {
+        val future = today.plusDays(21)
+        val eventId = "ulkoilu-${future.dayOfWeek.value}"
+        var done = false
+        compose.setContent {
+            AsCaregiver(open = true) {
+                QuickChangeScreen(initialDayOffset = 21, initialEventId = null) { done = true }
+            }
+        }
+        compose.onNodeWithText(t(R.string.quick_pick_date,
+            future.format(java.time.format.DateTimeFormatter.ofPattern("d.M.yyyy")))).assertExists()
+        compose.onNodeWithText("00.00  $outdoors").performScrollTo().performClick()
+        compose.onNodeWithText(t(R.string.change_type_cancel)).performScrollTo().performClick()
+        compose.onNodeWithText(t(R.string.quick_save)).performScrollTo().performClick()
+        assertTrue(done)
+        val change = ChangeStore(context).load().single()
+        assertEquals(future, change.date)
+        assertEquals(eventId, change.eventId)
+        assertEquals(ChangeType.CANCEL, change.type)
+        val events = fi.aikapolku.app.data.ClientWeek.load(context)
+        assertTrue(DayChanges.entries(events.eventsFor(future), listOf(change), future, null).any { it.cancelled })
+        assertTrue(DayChanges.entries(events.eventsFor(today), listOf(change), today, null).none { it.cancelled })
+        assertTrue(DayChanges.entries(events.eventsFor(future.plusWeeks(1)), listOf(change), future.plusWeeks(1), null).none { it.cancelled })
+    }
+
     private fun savedChange(): EventChange {
         val change = EventChange(
             id = "c1", date = today, eventId = todayEventId(), type = ChangeType.REPLACE,
