@@ -295,7 +295,12 @@ private fun TodayRow(
     val nowLabel = stringResource(R.string.now_label)
     val doneText = doneAt?.let { stringResource(R.string.ack_done_at, it.replace(':', '.')) }
     val change = item.change ?: item.entry.stepChanges.firstOrNull()
-    val changeText = change?.let { changeSummary(it, item.original, item.resolved) }
+    val changeText = change?.let {
+        if (it.type == ChangeType.MOVE && item.entry.original.time != item.event.time) {
+            stringResource(R.string.change_time_was, item.entry.original.time.replace(':', '.')) +
+                " → " + stringResource(R.string.change_time_now, item.event.time.replace(':', '.'))
+        } else changeSummary(it, item.original, item.resolved)
+    }
     val a11y = item.event.time + " " + item.resolved.title + (if (isCurrent) ", $nowLabel" else "") +
         (changeText?.let { ", ${stringResource(R.string.change_title)}: $it" } ?: "") + (doneText?.let { ", $it" } ?: "")
     Surface(
