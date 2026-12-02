@@ -240,6 +240,12 @@ class PilottiKuvatDeviceTest : UiDeviceTest() {
         // The saved wizard unit was verified above. Replace only this isolated test fixture
         // with the richer four-week scenario used by the remaining screenshots.
         val people = names.map { ids.getValue(it) }
+        // The richer scenario captures the full day, independently of the wizard's
+        // demonstration of Aino's "Only now" setting.
+        people.forEach { id ->
+            ClientViewPrefs.setTimeline(ctx, TimelineMode.FULL, id)
+            ClientViewPrefs.setActivityView(ctx, ActivityView.CARD, id)
+        }
         val today = LocalDate.now()
         val monday = Planner.mondayOf(today)
         val day = today.dayOfWeek.value
