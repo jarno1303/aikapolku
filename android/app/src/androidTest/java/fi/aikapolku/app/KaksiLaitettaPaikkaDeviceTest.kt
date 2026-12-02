@@ -163,7 +163,9 @@ class KaksiLaitettaPaikkaDeviceTest {
             fi.aikapolku.app.data.ChangeType.ADD, cardName = "Kertameno KAKSI", cardPhoto = "builtin:doctor", time = "12:00")
         fi.aikapolku.app.data.ChangeStore(app, aino).save(listOf(added,
             fi.aikapolku.app.data.EventChange("pilot-move", today, AINO_EVENT,
-                fi.aikapolku.app.data.ChangeType.MOVE, time = "11:00")))
+                fi.aikapolku.app.data.ChangeType.MOVE, time = "11:00"),
+            added.copy(id = "pilot-future", eventId = "lisays-pilot-future",
+                date = today.plusDays(21), cardName = "Tuleva KAKSI", time = "14:00")))
         fi.aikapolku.app.data.ChangeStore(app, eero).save(listOf(added.copy(
             id = "other-add", eventId = "lisays-other-add", cardName = "SALAINEN-KERTAMENO-EERO")))
         val groups = GroupStore(app).load()
