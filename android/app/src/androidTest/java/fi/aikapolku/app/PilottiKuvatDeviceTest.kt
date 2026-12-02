@@ -205,6 +205,9 @@ class PilottiKuvatDeviceTest : UiDeviceTest() {
                 val target = when (key) {
                     "cancel" -> t(R.string.change_summary_cancel, "Oma ulkoilu")
                     "replace" -> "Lukeminen"
+                    "doctor" -> "Lääkärikäynti"
+                    "move" -> t(R.string.change_time_was, "07.30")
+                    "leave" -> "Lomalla"
                     else -> null
                 }
                 if (target != null) revealEvent(target)
