@@ -229,7 +229,7 @@ internal fun QuickChangeScreen(initialDayOffset: Int, initialEventId: String?, o
     var refresh by remember { mutableIntStateOf(0) }
     val changes = remember(refresh) { store.load() }
 
-    var dayOffset by rememberSaveable { mutableIntStateOf(initialDayOffset.coerceIn(0, 1)) }
+    var dayOffset by rememberSaveable { mutableIntStateOf(initialDayOffset.coerceIn(0, 27)) }
     var eventId by rememberSaveable { mutableStateOf(initialEventId) }
     var stepId by rememberSaveable { mutableStateOf("") }
     var stage by rememberSaveable {
@@ -317,9 +317,21 @@ internal fun QuickChangeScreen(initialDayOffset: Int, initialEventId: String?, o
             StageTitle(stringResource(R.string.quick_what))
             SegmentedChoice(
                 options = listOf(stringResource(R.string.change_day_today), stringResource(R.string.change_day_tomorrow)),
-                selected = dayOffset,
+                selected = if (dayOffset <= 1) dayOffset else -1,
                 onSelect = { dayOffset = it }
             )
+            TextButton(onClick = {
+                val today = LocalDate.now()
+                android.app.DatePickerDialog(context, { _, y, m, d ->
+                    dayOffset = java.time.temporal.ChronoUnit.DAYS.between(today, LocalDate.of(y, m + 1, d)).toInt().coerceIn(0, 27)
+                }, date.year, date.monthValue - 1, date.dayOfMonth).apply {
+                    val zone = java.time.ZoneId.systemDefault()
+                    datePicker.minDate = today.atStartOfDay(zone).toInstant().toEpochMilli()
+                    datePicker.maxDate = today.plusDays(27).atStartOfDay(zone).toInstant().toEpochMilli()
+                }.show()
+            }, modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(R.string.quick_pick_date, date.format(java.time.format.DateTimeFormatter.ofPattern("d.M.yyyy"))))
+            }
             // Kertakohta vain tälle päivälle (esim. lääkäri): viikko-ohjelma ei muutu.
             BigChoice("+  " + stringResource(R.string.change_type_add), Modifier.fillMaxWidth()) {
                 eventId = null
@@ -590,7 +602,7 @@ internal fun QuickChangeScreen(initialDayOffset: Int, initialEventId: String?, o
                 )
             }
             Text(
-                stringResource(if (dayOffset == 0) R.string.change_day_today else R.string.change_day_tomorrow),
+                date.format(java.time.format.DateTimeFormatter.ofPattern("d.M.yyyy")),
                 fontSize = 15.sp,
                 color = AppColors.Muted
             )
@@ -629,7 +641,7 @@ internal fun QuickChangeScreen(initialDayOffset: Int, initialEventId: String?, o
                 listOfNotNull(
                     Triple(ChangeReveal.NOW, R.string.change_reveal_now, R.string.change_reveal_now_info),
                     // Edellinen ilta on mielekäs vain huomisen muutokselle.
-                    Triple(ChangeReveal.EVENING, R.string.change_reveal_evening, R.string.change_reveal_evening_info).takeIf { dayOffset == 1 },
+                    Triple(ChangeReveal.EVENING, R.string.change_reveal_evening, R.string.change_reveal_evening_info).takeIf { dayOffset > 0 },
                     Triple(ChangeReveal.MORNING, R.string.change_reveal_morning, R.string.change_reveal_morning_info),
                     Triple(ChangeReveal.AT_EVENT, R.string.change_reveal_event, R.string.change_reveal_event_info)
                 ).forEach { (option, title, info) ->
